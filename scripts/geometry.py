@@ -11,13 +11,13 @@ af_path = ROOT_DIR.parent/"data"/"airfoil.dat" # path to airfoil data file
 
 # Planform (manual)
 
-b = 0 # wingspan
-cr = 1 # root chord
-ct = 0 # tip chord
-S = 1 # wing area
-Lam_le = 0 # leading edge sweep (degrees)
-Gam = 0 # dihedral (degrees)
-tc_af = 0 # t/c in the airfoil direction
+b = 23.12 # wingspan
+cr = 3.904 # root chord
+ct = 1.234 # tip chord
+S = 59.4 # wing area
+Lam_le = 26.72 # leading edge sweep (degrees)
+Gam = 2.597 # dihedral (degrees)
+tc_af = 0.13 # t/c in the airfoil direction
 twr = 0 # twist at root (degrees, nose-up positive)
 twt = 0 # twist at tip (degrees, nose-up positive)
 
@@ -32,11 +32,11 @@ def chord(y): # find a chord at specific spanwise point y (y = +-b/2 is at tips)
 
 # Weight (manual)
 
-w_oew = 0 # OEW (kg)
-w_mpw = 0 # max payload weight (kg)
-w_mf = 0 # max fuel weight (kg)
-w_mlw = 0 # max landing weight (kg)
-w_mtow = 0 # max takeoff weight (kg)
+w_oew = 22320 # OEW (kg)
+w_mpw = 9302 # max payload weight (kg)
+w_mf =  6264.97# max fuel weight (kg)
+w_mlw = 28675.02 # max landing weight (kg)
+w_mtow = 31590 # max takeoff weight (kg)
 
 # Weight (calculated)
 
@@ -45,16 +45,16 @@ w_f_mtow = w_mtow - w_oew - w_mpw # fuel at MTOW (not max fuel)
 # Engine (manual)
 
 en_n = 1 # number of engines per wing
-en_y = 0 # engine spanwise position from centreline (m)
-en_mass = 0 # mass of one engine (kg) 
-en_T = 0 # thrust of one engine (N)
-en_x_cg = 0 # engine cg chordwise position rel. to local LE (m), positive = behind LE
-en_z_T = 0 # thrust line vertical position relative to chord line (m), positive = above
+en_y = 4.046 # engine spanwise position from centreline (m)
+en_mass = 1950.447 # mass of one engine (kg) 
+en_T = 146790 # thrust of one engine (N)
+en_x_cg = 2.828 # engine cg chordwise position rel. to local LE (m), positive = behind LE
+en_z_T = 1.05 # thrust line vertical position relative to chord line (m), positive = above
 
 # Wing structure (manual)
 
-sp_front_pos = 1 # front spar position as x/c
-sp_rear_pos = 1 # rear spar position as x/c
+sp_front_pos = 0.15 # front spar position as x/c
+sp_rear_pos = 0.6 # rear spar position as x/c
 
 # AL2024-T81 Material Properties (manual)
 
@@ -67,19 +67,19 @@ al_sig_ult = 500000000 # ultimate stress (Pa, midrange value)
 
 # Wing structure & fuel (manual)
 
-w_wing = None        # total wing structural mass, both wings (kg) [WP3 Class II]
-fuel_y_start = None  # fuel tank inboard end, from centreline (m)
-fuel_y_end = None    # fuel tank outboard end, from centreline (m)
+w_wing = 5020.21     # total wing structural mass, both wings (kg) [WP3 Class II]
+fuel_y_start = 1.5  # fuel tank inboard end, from centreline (m)
+fuel_y_end = 10    # fuel tank outboard end, from centreline (m)
 
 # Aero & speeds (manual)
 
-CLmax_clean = None   # CL_max, flaps up [WP2]
-CLmax_to = None      # CL_max, take-off flaps [WP2 HLD]
-CLmax_land = None    # CL_max, landing flaps [WP2 HLD]
-h_cr = None          # cruise altitude (m)
-M_cr = None          # cruise Mach [WP1]
-M_C = None           # design cruise Mach (usually = M_cr)
-V_C_EAS = None       # design cruise speed, EAS (m/s)
+CLmax_clean = 1.5   # CL_max, flaps up [WP2]
+CLmax_to = 1.9      # CL_max, take-off flaps [WP2 HLD]
+CLmax_land = 2.4    # CL_max, landing flaps [WP2 HLD]
+h_cr = 10668          # cruise altitude (m)
+M_cr = 0.77         # cruise Mach [WP1]
+M_C = 0.77           # design cruise Mach (usually = M_cr)
+V_C_EAS = 228.31       # design cruise speed, EAS (m/s)
 
 # Distributions (calculated) load per metre span on ONE wing, in kg/m
 
