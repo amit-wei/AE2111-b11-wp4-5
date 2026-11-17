@@ -6,7 +6,8 @@ import numpy as np
 g = geo.g
 rho0 = 1.225
 S = geo.S
-MTOW, OEW, MPW = geo.w_mtow, geo.w_oew, geo.w_mpw
+h_cr = geo.h_cr
+MTOW, OEW, MPW, MLW = geo.w_mtow, geo.w_oew, geo.w_mpw, geo.w_mlw
 CLmax_clean, CLmax_to, CLmax_land = geo.CLmax_clean, geo.CLmax_to, geo.CLmax_land
 V_C, M_C = geo.V_C_EAS, geo.M_C
 altitudes = [0, 35000 * 0.3048]
@@ -58,3 +59,43 @@ def vn_envelope(m, h, V_C, M_C, V_F, CLmax_clean, CLmax_land):
     V_D = dive_speed(V_C, M_C, h)
 
     V1 = np.linspace(0, V_A, 100)
+    clean_pos = (np.concatenate([V1, [V_D, V_D]]), np.concatenate([(V1 / V_S1)**2, [nmax, 0]]))
+
+    V2 = np.linspace(V_S1, 0, 100)
+    neg = (np.concatenate([[V_D, V_C], V2]), np.concatenate([[0, -1], -(V2 / V_S1)**2]))
+
+    V_kink = min(V_S0 * np.sqrt(2), V_F)
+    V3 = np.linspace(0, V_kink, 100)
+    V_end = min(V_F, V_S1 * np.sqrt(2))
+    flaps = (np.concatenate([V3, [V_end]]), np.concatenate([(V3 / V_S0)**2, [min(2, (V_kink / V_S0)**2)]]))
+
+
+
+    curves = {"clean": clean_pos, "negative": neg, "flaps": flaps}
+    corners = {"A": (V_A, nmax), "D": (V_D, nmax), "E": (V_D, 0), "F": (V_C, -1), "H": (V_S1, -1), "Flap": (V_F, 2)}
+    return curves, corners
+
+def plot_vn(curves, corners, title, filename):
+    plt.figure(figsize=(8, 5))
+    for name, (V, n) in curves.items():
+        plt.plot(V, n, label=name)
+    for name, (V, n) in corners.items():
+        plt.plot(V, n, "ko", ms=4)
+        plt.annotate(name, (V, n), textcoords="offset points", xytext=(5, 5))
+    plt.axhline(0, color="k", lw=0.5)
+    plt.xlabel(r"$V_{EAS}$ [m/s]")
+    plt.ylabel("n [-]")
+    plt.title(title)
+    plt.grid(alpha=0.3)
+    plt.legend()
+    plt.savefig(filename, dpi=200, bbox_inches="tight")
+    plt.show()
+
+if __name__ == "__main__":
+    V_F = flap_speed(stall_speed(MTOW, CLmax_to),
+                     stall_speed(MLW, CLmax_to),     # approach ≈ TO flaps (assumption)
+                     stall_speed(MLW, CLmax_land))
+    for h in altitudes:
+        for name, m in weights.items():
+            curves, corners = vn_envelope(m, h, V_C, M_C, V_F, CLmax_clean, CLmax_land)
+            plot_vn(curves, corners, f"{name}, h = {h:.0f} m", f"vn_{name}_{h:.0f}.png")
