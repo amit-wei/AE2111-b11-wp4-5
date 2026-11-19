@@ -80,7 +80,7 @@ CLmax_land = 2.4    # CL_max, landing flaps [WP2 HLD]
 h_cr = 10668          # cruise altitude (m)
 M_cr = 0.77         # cruise Mach [WP1]
 M_C = 0.77           # design cruise Mach (usually = M_cr)
-V_C_EAS = 228.31       # design cruise speed, EAS (m/s)
+V_C_EAS = 127.1        # design cruise speed, EAS (m/s): M_C = 0.77 at h_cr = 10668 m (228.3 m/s TAS); keep in sync with M_C/h_cr
 
 # Distributions (calculated) load per metre span on ONE wing, in kg/m
 
