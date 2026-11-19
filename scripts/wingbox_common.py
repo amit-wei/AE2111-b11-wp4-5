@@ -84,8 +84,6 @@ def shear_diagram(n, V, weight, h, y):
     for ang in range(-4,16,1):
         if 2 * scipy.integrate.cumulative_trapezoid(aero_dist(ang, h, V), y_data)[-1] >= w * n * geo.g:
             break
-
-    print(ang)
     
     # distributed forces
     force_dist = aero_dist(ang, h, V) - n * inert_dist(ang, weight)
@@ -108,4 +106,6 @@ def shear_diagram(n, V, weight, h, y):
     return shear_interp(y)
 
 print(shear_diagram(n, V, weight, h, [9, 10, 11]))
+
+# def moment_diagram(n, V, weight, h, y):
 

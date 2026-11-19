@@ -41,6 +41,7 @@ w_mtow = 31590 # max takeoff weight (kg)
 # Weight (calculated)
 
 w_f_mtow = w_mtow - w_oew - w_mpw # fuel at MTOW (not max fuel)
+w_zfw = w_oew + w_mpw # zero fuel weight (kg)
 
 # Engine (manual)
 
@@ -79,7 +80,7 @@ CLmax_land = 2.4    # CL_max, landing flaps [WP2 HLD]
 h_cr = 10668          # cruise altitude (m)
 M_cr = 0.77         # cruise Mach [WP1]
 M_C = 0.77           # design cruise Mach (usually = M_cr)
-V_C_EAS = 127.1   # m/s EAS — M_C = 0.77 at FL350 (228 m/s TAS); keep in sync with M_C       # design cruise speed, EAS (m/s)
+V_C_EAS = 228.31       # design cruise speed, EAS (m/s)
 
 # Distributions (calculated) load per metre span on ONE wing, in kg/m
 
