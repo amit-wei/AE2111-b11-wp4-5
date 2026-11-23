@@ -36,6 +36,22 @@ def ang_ind(ang):
     ind = 25 + ang * 6
     return int(ind)
 
+def find_ang(V, W, n, h):
+    # find weight based on type of loading
+    if W == 'MTOW':
+        w = geo.w_mtow
+    elif W == 'ZFW':
+        w = geo.w_zfw
+    elif W == 'OEW':
+        w = geo.w_oew
+
+    # find minimal integer angle at which lift > weight * load factor
+    for ang in range(-4,16,1):
+        if 2 * scipy.integrate.cumulative_trapezoid(aero_dist(ang, h, V), y_data)[-1] >= w * n * geo.g:
+            break
+
+    return ang
+
 def aero_dist(ang, h, V):
     col_ind = ang_ind(ang)
     ang_rad = np.radians(ang)
@@ -64,29 +80,25 @@ def inert_dist(ang, weight):
 
     return geo.g * W * np.cos(ang_rad)
 
-# load case
-n = 1.5
-V = 100
-weight = 'OEW'
-h = 100
+def moment_dist(ang, h, V):
+    col_ind = ang_ind(ang)
+    cm_arr = cm_data[:, col_ind]
+    c_arr = geo.chord(y_data)
 
-def shear_diagram(n, V, weight, h, y):
+    T, p, rho, a = isa(h)
+    q = rho * V**2 / 2
 
-    # find weight based on type of loading
-    if weight == 'MTOW':
-        w = geo.w_mtow
-    elif weight == 'ZFW':
-        w = geo.w_zfw
-    elif weight == 'OEW':
-        w = geo.w_oew
+    M_aero_prime = cm_arr * q * (c_arr**2)
 
-    # find minimal integer angle at which lift > weight * load factor
-    for ang in range(-4,16,1):
-        if 2 * scipy.integrate.cumulative_trapezoid(aero_dist(ang, h, V), y_data)[-1] >= w * n * geo.g:
-            break
-    
+    return M_aero_prime
+
+def shear_diagram(V, W, T, n, h, y):
+
+    # find angle of attack for given flight condition
+    ang = find_ang(V, W, n, h)
+
     # distributed forces
-    force_dist = aero_dist(ang, h, V) - n * inert_dist(ang, weight)
+    force_dist = aero_dist(ang, h, V) - n * inert_dist(ang, W)
 
     # engine point masses
     engine_step = np.less_equal(y_data, geo.en_y) * geo.en_mass * geo.g * n * np.cos(np.radians(ang))
@@ -97,7 +109,7 @@ def shear_diagram(n, V, weight, h, y):
     engine_step_flipped = engine_step[::-1]
 
     V_flipped = scipy.integrate.cumulative_trapezoid(force_flipped, y_flipped, initial=0)
-    V_flipped += engine_step_flipped
+    V_flipped -= engine_step_flipped
 
     shear = V_flipped[::-1]
 
@@ -105,7 +117,82 @@ def shear_diagram(n, V, weight, h, y):
 
     return shear_interp(y)
 
-print(shear_diagram(n, V, weight, h, [9, 10, 11]))
+def moment_diagram(V, W, T, n, h, y): 
 
-# def moment_diagram(n, V, weight, h, y):
+    # find angle of attack for given flight condition
+    ang = find_ang(V, W, n, h)
+    
+    # distributed forces
+    force_dist = aero_dist(ang, h, V) - n * inert_dist(ang, W)
 
+    # engine point masses
+    engine_step = np.less_equal(y_data, geo.en_y) * geo.en_mass * geo.g * n * np.cos(np.radians(ang))
+
+    # integration for shear
+    y_flipped = y_data[::-1]
+    force_flipped = force_dist[::-1]
+    engine_step_flipped = engine_step[::-1]
+
+    V_flipped = scipy.integrate.cumulative_trapezoid(force_flipped, y_flipped, initial=0)
+    V_flipped -= engine_step_flipped
+
+    # integration for bending moment
+    M_flipped = scipy.integrate.cumulative_trapezoid(V_flipped, y_flipped, initial=0)
+    
+    moment = M_flipped[::-1]
+
+    moment_interp = interp1d(y_data, moment, kind='nearest', bounds_error=False, fill_value="extrapolate")
+
+    return moment_interp(y)
+
+def torque_diagram(V, W, T, n, h, y):
+
+    # find angle of attack for given flight condition
+    ang = find_ang(V, W, n, h)
+    
+    m_dist = moment_dist(ang, h, V)
+
+    # moment due to engine weight
+    W_eng = geo.en_mass * geo.g * n * geo.en_x_cg * np.cos(np.radians(ang))
+
+    # moment due to engine thrust
+    T_eng = geo.en_z_T * T
+
+    # moment distribution
+    moment_step = np.less_equal(y_data, geo.en_y) * (T_eng + W_eng)
+
+    # integration
+    y_flipped = y_data[::-1]
+    m_flipped = m_dist[::-1]
+    moment_step_flipped = moment_step[::-1]
+
+    M_flipped = scipy.integrate.cumulative_trapezoid(m_flipped, y_flipped, initial=0)
+    M_flipped += moment_step_flipped
+
+    torque = M_flipped[::-1]
+
+    torque_interp = interp1d(y_data, torque, kind='nearest', bounds_error=False, fill_value="extrapolate")
+
+    return torque_interp(y)
+
+# # test load case
+# n = 1.5
+# V = 100
+# weight = 'OEW'
+# thrust = geo.en_T
+# h = 100
+
+# # test: does it look good?
+# y_list = np.linspace(0, geo.b/2, 10)
+# plt.plot(y_list, shear_diagram(V, weight, thrust, n, h, y_list))
+# plt.show()
+# plt.plot(y_list, moment_diagram(V, weight, thrust, n, h, y_list))
+# plt.show()
+# plt.plot(y_list, torque_diagram(V, weight, thrust, n, h, y_list))
+# plt.show()
+
+# # test: is it 0 at the wingtips?
+# y = geo.b/2
+# print(shear_diagram(V, weight, thrust, n, h, y))
+# print(moment_diagram(V, weight, thrust, n, h, y))
+# print(torque_diagram(V, weight, thrust, n, h, y))
