@@ -113,7 +113,7 @@ def shear_diagram(V, W, T, n, h, y):
 
     shear = V_flipped[::-1]
 
-    shear_interp = interp1d(y_data, shear, kind='nearest', bounds_error=False, fill_value="extrapolate")
+    shear_interp = interp1d(y_data, shear, kind='linear', bounds_error=False, fill_value="extrapolate")
 
     return shear_interp(y)
 

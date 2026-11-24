@@ -1,0 +1,84 @@
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from pathlib import Path
+
+import geometry as geo
+import stiffness2
+import vn_diagram as vn
+import wingbox_common as wbx
+
+
+CASE_FILE = Path(__file__).with_name("loading cases")
+OUTPUT_DIR = Path(__file__).parent
+
+
+def loading_speed(speed_name, weight, altitude):
+    """Return the equivalent airspeed specified by a loading-case speed."""
+    weight_mass = vn.weights[weight]
+    rho_h = vn.isa(altitude)[2]
+    stall_speed = vn.stall_speed(weight_mass, vn.CLmax_clean, rho_h)
+
+    if speed_name == "V_{a, n=-1}":
+        return vn.manoeuvre_speed(stall_speed, 1)
+    if speed_name == "V_c":
+        return vn.V_C
+    if speed_name == "V_{a, n=2.5}":
+        return vn.manoeuvre_speed(stall_speed, 2.5)
+    if speed_name == "V_D":
+        return vn.dive_speed(vn.V_C, vn.M_C, altitude)
+    if speed_name == "-":
+        return 0.0
+    raise ValueError(f"Unsupported loading-case speed: {speed_name}")
+
+
+def plot_diagrams(case_id, y, shear, moment, torque):
+    """Save the shear, bending-moment, and torque diagrams for one case."""
+    figure, axes = plt.subplots(3, 1, figsize=(8, 8), sharex=True)
+    axes[0].plot(y, shear)
+    axes[0].set_ylabel("Shear [N]")
+    axes[1].plot(y, moment)
+    axes[1].set_ylabel("Moment [N m]")
+    axes[2].plot(y, torque)
+    axes[2].set_ylabel("Torque [N m]")
+    axes[2].set_xlabel("Spanwise position [m]")
+    figure.suptitle(f"Loading case {case_id}")
+    figure.tight_layout()
+    figure.savefig(OUTPUT_DIR / f"loading_case_{case_id}_diagrams.png", dpi=200)
+    plt.close(figure)
+
+
+def run_loading_cases():
+    cases = pd.read_csv(CASE_FILE, sep="\t")
+    y, ixx, torsional_constant = stiffness2.profiles()
+
+    for case in cases.itertuples(index=False):
+        case_id = int(case.Case_ID)
+        altitude = float(case.Altitude_m)
+        load_factor = float(case.Load_Factor_n)
+        thrust = float(case.Thrust_kN) * 1000
+        speed = loading_speed(case.Speed, case.Weight, altitude)
+
+        shear = wbx.shear_diagram(
+            speed, case.Weight, thrust, load_factor, altitude, y
+        )
+        moment = wbx.moment_diagram(
+            speed, case.Weight, thrust, load_factor, altitude, y
+        )
+        torque = wbx.torque_diagram(
+            speed, case.Weight, thrust, load_factor, altitude, y
+        )
+        deflection, twist = stiffness2.deflection(
+            y, moment, torque, ixx, torsional_constant
+        )
+
+        plot_diagrams(case_id, y, shear, moment, torque)
+        print(
+            f"Case {case_id}: V={speed:.2f} m/s, "
+            f"tip deflection={deflection[-1]:.4f} m, "
+            f"tip twist={twist[-1] * 180 / np.pi:.4f} deg"
+        )
+
+
+if __name__ == "__main__":
+    run_loading_cases()
