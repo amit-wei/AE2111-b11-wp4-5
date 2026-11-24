@@ -1,0 +1,10 @@
+Case_ID	Speed	Weight	Fuel_Tanks	Thrust_kN	Load_Factor_n	Altitude_m
+1	V_{a, n=-1}	MTOW	Full	0.00	-1.0	0
+2	V_{a, n=-1}	MTOW	Full	0.00	-1.0	10668
+3	V_c	MTOW	Full	0.00	-1.0	0
+4	V_c	MTOW	Full	0.00	-1.0	10668
+5	V_{a, n=2.5}	ZFW	Empty	133.45	+2.5	0
+6	V_{a, n=2.5}	ZFW	Empty	133.45	+2.5	10668
+7	V_D	ZFW	Empty	133.45	+2.5	0
+8	V_D	ZFW	Empty	133.45	+2.5	10668
+9	0	MTOW	Full	0.00	-	0
