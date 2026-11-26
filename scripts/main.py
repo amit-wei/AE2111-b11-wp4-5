@@ -32,7 +32,7 @@ def loading_speed(speed_name, weight, altitude):    # !! Equivalent airspeeds
     raise ValueError(f"Unsupported loading-case speed: {speed_name}")
 
 
-def plot_diagrams(case_id, y, shear, moment, torque):
+def plot_diagrams(case_id, details, y, shear, moment, torque):
     """Save the shear, bending-moment, and torque diagrams for one case."""
     figure, axes = plt.subplots(3, 1, figsize=(8, 8), sharex=True)
     axes[0].plot(y, shear)
@@ -42,8 +42,8 @@ def plot_diagrams(case_id, y, shear, moment, torque):
     axes[2].plot(y, torque)
     axes[2].set_ylabel("Torque [N m]")
     axes[2].set_xlabel("Spanwise position [m]")
-    figure.suptitle(f"Loading case {case_id}")
-    figure.tight_layout()
+    figure.suptitle(f"Loading case {case_id}\n{details}", fontsize=11)
+    figure.tight_layout(rect=(0, 0, 1, 0.91))
     figure.savefig(OUTPUT_DIR / f"loading_case_{case_id}_diagrams.png", dpi=200)
     plt.close(figure)
 
@@ -58,6 +58,11 @@ def run_loading_cases():
         load_factor = float(case.Load_Factor_n)
         thrust = float(case.Thrust_kN) * 1000
         speed = loading_speed(case.Speed, case.Weight, altitude)
+        details = (
+            f"{case.Speed}: {speed:.2f} m/s EAS | {case.Weight} | "
+            f"n={load_factor:+.1f} | h={altitude:.0f} m\n"
+            f"Thrust={thrust / 1000:.2f} kN | Fuel tanks={case.Fuel_Tanks}"
+        )
 
         shear, moment = wbx.shear_moment(
             speed, case.Weight, thrust, load_factor, altitude, y
@@ -69,7 +74,7 @@ def run_loading_cases():
             y, moment, torque, ixx, torsional_constant
         )
 
-        plot_diagrams(case_id, y, shear, moment, torque)
+        plot_diagrams(case_id, details, y, shear, moment, torque)
         print(
             f"Case {case_id}: V={speed:.2f} m/s, "
             f"tip deflection={deflection[-1]:.4f} m, "
