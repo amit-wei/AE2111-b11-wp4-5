@@ -54,7 +54,10 @@ Change shared values in `geometry.py`, not inside the other scripts.
   (`v = v' = theta = 0` at `y = 0`). The limits are checked on the largest value anywhere along the span:
   deflection 15% of the total span, twist ±10°.
 - The torque code treats `en_x_cg` as positive **aft** and `en_z_T` as positive **upward**, so both are negative
-  (engine ahead of and below the wing). The comments next to them in `geometry.py` currently say the opposite.
+  (engine ahead of and below the wing).
+- The 1.5 safety factor (`geo.sf`) is applied **only to the final stresses**: margin = failure stress / (1.5 × applied
+  stress). Loads, shear, moment, torque, deflection and twist are limit values, so do not apply the factor to loads or
+  to `n`. Stresses are linear in the loads, so this gives the same stresses as factoring the loads.
 - The angle of attack is solved so that the force normal to the chord (from lift and drag) on both wings equals
   `n W`. At zero airspeed it is set to zero. Outside the XFLR5 range, lift and moment coefficients are extrapolated
   linearly (reader appendix B.3) and drag is scaled with CL² from its 15 deg values.
@@ -90,5 +93,5 @@ Results are **not final**:
 - The wing box sizes in `wingbox_design.py` are placeholders, with two spars only.
 - The wing box design in `stiffness.py` is a placeholder, with its own planform values; it does not read
   `geometry.py` or `wingbox_design.py` yet.
-- The 1.5 safety factor is not applied.
+- There is no stress calculation yet, so the safety factor is not used by any script.
 - The weight inputs are inconsistent: OEW plus maximum payload exceeds MTOW.
