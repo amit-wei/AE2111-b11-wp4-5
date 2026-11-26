@@ -2,6 +2,8 @@ import geometry as geo
 import matplotlib.pyplot as plt
 import numpy as np
 
+OUTPUT_DIR = geo.ROOT_DIR / "vn_diagrams"
+
 # INPUTS 
 g = geo.g
 rho0 = 1.225
@@ -92,10 +94,11 @@ def plot_vn(curves, corners, title, filename):
     plt.show()
 
 if __name__ == "__main__":
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     V_F = flap_speed(stall_speed(MTOW, CLmax_to),
                      stall_speed(MLW, CLmax_to),     # approach ≈ TO flaps (assumption)
                      stall_speed(MLW, CLmax_land))
     for h in altitudes:
         for name, m in weights.items():
             curves, corners = vn_envelope(m, h, V_C, M_C, V_F, CLmax_clean, CLmax_land)
-            plot_vn(curves, corners, f"{name}, h = {h:.0f} m", geo.ROOT_DIR / f"vn_{name}_{h:.0f}.png")
+            plot_vn(curves, corners, f"{name}, h = {h:.0f} m", OUTPUT_DIR / f"vn_{name}_{h:.0f}.png")

@@ -16,7 +16,7 @@ If you manage your own virtual environment, install `numpy`, `scipy`, `pandas` a
 
 | Command | What it does |
 |---|---|
-| `uv run python scripts/vn_diagram.py` | Shows the six V-n diagrams one by one and saves them in `scripts/` |
+| `uv run python scripts/vn_diagram.py` | Shows the six V-n diagrams one by one and saves them in `scripts/vn_diagrams/` |
 | `uv run python -m unittest discover tests -v` | Runs the tests; those that need the missing `stiffness2` module are skipped |
 
 `scripts/main.py`, which runs the loading cases, **cannot run at the moment**: it imports `scripts/stiffness2.py`,
@@ -35,7 +35,7 @@ thrust `T` in N, load factor `n`, altitude `h` in m and spanwise positions `y` i
 | `scripts/wingbox_common.py` | Aerodynamic and inertial loads; shear, moment and torque |
 | `scripts/vn_diagram.py` | ISA atmosphere and CS-25 manoeuvre envelope |
 | `scripts/main.py` | Runs the loading cases and plots the diagrams (cannot run, see above) |
-| `scripts/loading cases` | Tab-separated list of loading cases |
+| `scripts/loading_cases/loading_cases.txt` | Tab-separated list of loading cases (the plots in the same folder are `main.py` output and are not regenerated while it cannot run) |
 | `data/*vsSPAN_wing.csv` | XFLR5 spanwise CL, CD and CM, -4 to 15 deg in 0.5 deg steps |
 | `data/airfoil.dat` | SC(2)-0712 coordinates (Selig format; not read by any script at the moment) |
 
