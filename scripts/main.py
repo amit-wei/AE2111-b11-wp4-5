@@ -4,7 +4,7 @@ import pandas as pd
 from pathlib import Path
 import math
 import geometry as geo
-import stiffness2
+#import stiffness2
 import vn_diagram as vn
 import wingbox_common as wbx
 
@@ -51,7 +51,8 @@ def plot_diagrams(case_id, details, y, shear, moment, torque):
 def run_loading_cases():
     LOADING_CASE_DIR.mkdir(parents=True, exist_ok=True)
     cases = pd.read_csv(CASE_FILE, sep="\t", dtype={"Speed": str})
-    y, ixx, torsional_constant = stiffness2.profiles()
+    #y, ixx, torsional_constant = stiffness2.profiles()
+    y = np.linspace(0, geo.b / 2, 1001)
 
     for case in cases.itertuples(index=False):
         case_id = int(case.Case_ID)
@@ -71,17 +72,17 @@ def run_loading_cases():
         torque = wbx.torque_diagram(
             speed, case.Weight, thrust, load_factor, altitude, y
         )
-        deflection, twist = stiffness2.deflection(
-            y, moment, torque, ixx, torsional_constant
-        )
+        #deflection, twist = stiffness2.deflection(
+        #    y, moment, torque, ixx, torsional_constant
+        #)
 
         plot_diagrams(case_id, details, y, shear, moment, torque)
-        print(
-            f"Case {case_id}: V={speed:.2f} m/s, "
-            f"tip deflection={deflection[-1]:.4f} m, "
-            f"tip twist={twist[-1] * 180 / np.pi:.4f} deg"
-        )
-
+        #print(
+        #    f"Case {case_id}: V={speed:.2f} m/s, "
+        #    f"tip deflection={deflection[-1]:.4f} m, "
+        #    f"tip twist={twist[-1] * 180 / np.pi:.4f} deg"
+        #)
+        return shear, moment, torque
 
 if __name__ == "__main__":
     run_loading_cases()
