@@ -37,7 +37,7 @@ thrust `T` in N, load factor `n`, altitude `h` in m and spanwise positions `y` i
 | `scripts/vn_diagram.py` | ISA atmosphere and CS-25 manoeuvre envelope |
 | `scripts/main.py` | Runs the loading cases, deflection and twist, and plots the diagrams |
 | `scripts/loading_cases/loading_cases.txt` | Tab-separated list of loading cases (the plots in the same folder are `main.py` output) |
-| `data/*vsSPAN_wing.csv` | XFLR5 spanwise CL, CD and CM, -4 to 15 deg in 0.5 deg steps |
+| `data/*vsSPAN_wing.csv` | XFLR5 spanwise CL, CD and CM, -4 to 15 deg in 0.5 deg steps. CM is the section moment about its own quarter chord (`CmAirf@chord/4`), taken from the stored operating points of the XFLR5 project; the earlier export was about a fixed point near the root leading edge |
 | `data/airfoil.dat` | SC(2)-0712 coordinates (Selig format) |
 
 Change shared values in `geometry.py`, not inside the other scripts.
@@ -87,8 +87,9 @@ The V-n diagrams do not use the correction.
 
 Results are **not final**:
 
-- Torque has no shear-centre arms for lift, weight or engine loads, and no sweep correction for thrust.
-- The XFLR5 CM data is suspected to use the wrong reference point, so torque is unreliable.
+- Torque has no shear-centre arm for lift or wing weight, the engine arms are approximate, and there is no sweep
+  correction for thrust. With the quarter-chord CM the lift arm is about as large as the aerodynamic moment, so
+  twist is not final.
 - The wing box design in `stiffness.py` is a placeholder (two spars only), with its own planform values; it does
   not read `geometry.py` yet.
 - There is no stress calculation yet, so the safety factor is not used by any script.
