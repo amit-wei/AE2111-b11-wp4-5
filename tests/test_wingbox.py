@@ -96,9 +96,20 @@ class HandCalculations(unittest.TestCase):
         v, _ = stiffness2.deflection(y, moment, np.zeros_like(y), 1e-4, 1e-4)
         self.assertGreater(v[-1], 0)
 
-    def test_altitude_does_not_change_loads_at_same_eas(self):
-        np.testing.assert_allclose(wbx.aero_dist(5, 0.0, 120.0), wbx.aero_dist(5, 10668.0, 120.0))
-        np.testing.assert_allclose(wbx.moment_dist(5, 0.0, 120.0), wbx.moment_dist(5, 10668.0, 120.0))
+    def test_altitude_changes_loads_only_through_mach_at_same_eas(self):
+        # same EAS means same dynamic pressure, so only the Prandtl-Glauert factor differs
+        V, high = 120.0, 10668.0
+        factors = []
+        for h in (0.0, high):
+            _, _, rho, a = vn.isa(h)
+            M = V * np.sqrt(vn.rho0 / rho) / a
+            factors.append(1 / np.sqrt(1 - M**2))
+        ratio = factors[1] / factors[0]
+        self.assertGreater(ratio, 1.05)
+
+        np.testing.assert_allclose(wbx.moment_dist(5, high, V), ratio * wbx.moment_dist(5, 0.0, V))
+        # at zero angle the normal force is lift only (drag, which scales differently, drops out)
+        np.testing.assert_allclose(wbx.aero_dist(0, high, V), ratio * wbx.aero_dist(0, 0.0, V))
 
 
 class Coefficients(unittest.TestCase):
