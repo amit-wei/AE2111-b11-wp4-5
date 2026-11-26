@@ -1,39 +1,14 @@
 import numpy as np
-import pandas as pd
 import scipy as sp
 import scipy.integrate
 import scipy.optimize
 from scipy.interpolate import interp1d
 import geometry as geo
+import aero_data
 from vn_diagram import rho0
 import matplotlib.pyplot as plt
 
-cl_data = pd.read_csv(
-    geo.ROOT_DIR.parent / "data" / "CLvsSPAN_wing.csv",
-    skiprows=1,
-    header=None,
-    skipinitialspace=True,  # blank spacer columns become NaN, not strings
-).to_numpy(dtype=float)
-
-cd_data = pd.read_csv(
-    geo.ROOT_DIR.parent / "data" / "CDvsSPAN_wing.csv",
-    skiprows=1,
-    header=None,
-    skipinitialspace=True,  # blank spacer columns become NaN, not strings
-).to_numpy(dtype=float)
-
-cm_data = pd.read_csv(
-    geo.ROOT_DIR.parent / "data" / "CMvsSPAN_wing.csv",
-    skiprows=1,
-    header=None,
-    skipinitialspace=True,  # blank spacer columns become NaN, not strings
-).to_numpy(dtype=float)
-
-root_ind = np.argmin(np.abs(cl_data[:,0]))
-
-cl_data = cl_data[root_ind:, :]
-cd_data = cd_data[root_ind:, :]
-cm_data = cm_data[root_ind:, :]
+cl_data, cd_data, cm_data = aero_data.load_raw()
 y_data = cl_data[:,0]
 
 # XFLR5 was run from -4 to 15 deg in 0.5 deg steps, with one value column per angle
