@@ -8,19 +8,19 @@ from vn_diagram import isa
 import matplotlib.pyplot as plt
 
 cl_data = pd.read_csv(
-    "data/CLvsSPAN_wing.csv",
+    geo.ROOT_DIR.parent / "data" / "CLvsSPAN_wing.csv",
     skiprows=1,
     header=None,
 ).to_numpy()
 
 cd_data = pd.read_csv(
-    "data/CDvsSPAN_wing.csv",
+    geo.ROOT_DIR.parent / "data" / "CDvsSPAN_wing.csv",
     skiprows=1,
     header=None,
 ).to_numpy()
 
 cm_data = pd.read_csv(
-    "data/CMvsSPAN_wing.csv",
+    geo.ROOT_DIR.parent / "data" / "CMvsSPAN_wing.csv",
     skiprows=1,
     header=None,
 ).to_numpy()

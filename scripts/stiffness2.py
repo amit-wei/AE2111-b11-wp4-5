@@ -4,52 +4,26 @@
 
 import numpy as np
 from scipy.integrate import cumulative_trapezoid
-from scipy.interpolate import interp1d
 
-# from previous reports: 
+# planform and material values come from geometry.py,
+# the internal wing box layout comes from wingbox_design.py
 
-b_span = 23.1214      # wingspan 
-c_root = 3.9039       # root chord 
-taper_ratio = 0.3161  # taper ratio 
-t_over_c = 0.12       # SC(2)-0712      
-
-# material from the reader
-
-e_mod = 72.4e9          # modulo de young
-g_mod = 28.0e9          # shear modulus 
-
-#desing PLACEHOLDERS U NEED TO CHANGE THIS 
-
-x_front = 0.20          # front spar position in percentage
-x_rear = 0.60           # rear spar position also in percentage 
-
-y_pts = [0, b_span / 2]                              # root and tip 
-t_front = interp1d(y_pts, [0.006, 0.004])            # front spar thickness 
-t_rear = interp1d(y_pts, [0.005, 0.003])             # rear spar thickness 
-t_top = interp1d(y_pts, [0.008, 0.003])              # top skin thickness 
-t_bot = interp1d(y_pts, [0.006, 0.0025])             # bottom skin thickness 
-a_stringer = interp1d(y_pts, [400e-6, 150e-6])       # area of one stringer 
-
-n_pts = [0, 4, 8]                                    # stringer count changes at these y 
-n_top = interp1d(n_pts, [16, 12, 8], kind="previous", fill_value="extrapolate")
-n_bot = interp1d(n_pts, [16, 12, 8], kind="previous", fill_value="extrapolate")
+import geometry as geo
+from wingbox_design import BASELINE
 
 # airfoil placeholder: symmetric NACA 00xx. Replace by the real SC(2)-0712 file:
 #   data = np.genfromtxt("sc20712.dat", skip_header=1) u need to uncomment this 
 
 x_af = 0.5 * (1 - np.cos(np.linspace(0, np.pi, 200)))
-z_upper = 5 * t_over_c * (0.2969 * np.sqrt(x_af) - 0.1260 * x_af - 0.3516 * x_af**2
+z_upper = 5 * geo.tc_af * (0.2969 * np.sqrt(x_af) - 0.1260 * x_af - 0.3516 * x_af**2
                           + 0.2843 * x_af**3 - 0.1036 * x_af**4)
 z_lower = -z_upper
 
 
-def chord(y):
-    return c_root * (1 - (1 - taper_ratio) * 2 * y / b_span)
-
-
 # section properties at given y 
-def section(y):
-    c = chord(y)
+def section(y, design=BASELINE):
+    c = geo.chord(y)
+    x_front, x_rear = design.x_front, design.x_rear
 
     # spar heights from the airfoil
     h_front = (np.interp(x_front, x_af, z_upper) - np.interp(x_front, x_af, z_lower)) * c
@@ -66,18 +40,19 @@ def section(y):
     length = np.array([h_front, h_rear,
                        np.hypot(width, zt_r - zt_f),
                        np.hypot(width, zb_r - zb_f)])
-    thick = np.array([float(t_front(y)), float(t_rear(y)), float(t_top(y)), float(t_bot(y))])
+    thick = np.array([design.along_span(t, y) for t in
+                      (design.t_front, design.t_rear, design.t_top, design.t_bot)])
     z_mid = np.array([(zt_f + zb_f) / 2, (zt_r + zb_r) / 2,
                       (zt_f + zt_r) / 2, (zb_f + zb_r) / 2])
     sin_a = np.array([1.0, 1.0, (zt_r - zt_f) / length[2], (zb_r - zb_f) / length[3]])
     area_wall = thick * length
 
     # stringers
-    nt, nb = int(n_top(y)), int(n_bot(y))
+    nt, nb = design.stringer_counts(y)
     s_top = (np.arange(nt) + 0.5) / nt if nt > 0 else np.array([])
     s_bot = (np.arange(nb) + 0.5) / nb if nb > 0 else np.array([])
     z_str = np.concatenate([zt_f + s_top * (zt_r - zt_f), zb_f + s_bot * (zb_r - zb_f)])
-    a_str = np.full(len(z_str), float(a_stringer(y)))
+    a_str = np.full(len(z_str), design.along_span(design.a_stringer, y))
 
     # centroid and moment of inertia about the horizontal centroidal axis
     z_c = (np.sum(area_wall * z_mid) + np.sum(a_str * z_str)) / (area_wall.sum() + a_str.sum())
@@ -91,20 +66,20 @@ def section(y):
 
 
 # along the span
-def profiles(n=1001):
-    y = np.linspace(0, b_span / 2, n)
+def profiles(design=BASELINE, n=1001):
+    y = np.linspace(0, geo.b / 2, n)
     ixx = np.zeros(n)
     j = np.zeros(n)
     for i in range(n):
-        ixx[i], j[i] = section(y[i])
+        ixx[i], j[i] = section(y[i], design)
     return y, ixx, j
 
 
 def deflection(y, moment, torque, ixx, j):
     # v'' = -M/(E I),  theta' = T/(G J),  clamped at the root
-    dvdy = -cumulative_trapezoid(moment / (e_mod * ixx), y, initial=0)
+    dvdy = -cumulative_trapezoid(moment / (geo.al_E * ixx), y, initial=0)
     v = cumulative_trapezoid(dvdy, y, initial=0)
-    theta = cumulative_trapezoid(torque / (g_mod * j), y, initial=0)
+    theta = cumulative_trapezoid(torque / (geo.al_G * j), y, initial=0)
     return v, theta
 
 
@@ -113,11 +88,11 @@ if __name__ == "__main__":
     y, ixx, j = profiles()
 
     # PLACEHOLDER loads: uniform lift, replace with moment and torque from 4.1
-    lift_per_m = 2.5 * 31590 * 9.81 / b_span
-    moment = -lift_per_m * (b_span / 2 - y) ** 2 / 2
-    torque = lift_per_m * 0.15 * chord(y) * (b_span / 2 - y)
+    lift_per_m = 2.5 * geo.w_mtow * geo.g / geo.b
+    moment = -lift_per_m * (geo.b / 2 - y) ** 2 / 2
+    torque = lift_per_m * 0.15 * geo.chord(y) * (geo.b / 2 - y)
 
     v, theta = deflection(y, moment, torque, ixx, j)
 
-    print(f"tip deflection: {v[-1]:.3f} m  (limit {0.15 * b_span:.3f} m)")
+    print(f"tip deflection: {v[-1]:.3f} m  (limit {0.15 * geo.b:.3f} m)")
     print(f"tip twist     : {np.degrees(theta[-1]):.3f} deg  (limit 10 deg)")
