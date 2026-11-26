@@ -50,8 +50,8 @@ en_n = 1 # number of engines per wing
 en_y = 4.046 # engine spanwise position from centreline (m)
 en_mass = 1950.447+884.5 # mass of one engine (kg) +mass of nacelle (kg)
 en_T = 146790 # thrust of one engine (N)
-en_x_cg = -2.828 # engine cg chordwise position rel. to local LE (m), positive = behind LE
-en_z_T = -1.05 # thrust line vertical position relative to chord line (m), positive = above
+en_x_cg = -2.828 # engine cg chordwise position rel. to local LE (m), positive = measured forward
+en_z_T = -1.05 # thrust line vertical position relative to chord line (m), positive = below
 
 # Wing structure (manual)
 
