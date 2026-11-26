@@ -55,6 +55,8 @@ en_x_cg = -2.828 # engine cg chordwise position rel. to local LE (m), positive =
 en_z_T = -1.05 # thrust line vertical position relative to chord line (m), positive = below
 
 # Wing structure (manual)
+chord_engine=2.9695 #m, chord at engine location
+thickness_engine=0.3563 #m, thickness at engine location
 
 sp_front_pos = 0.15 # front spar position as x/c
 sp_rear_pos = 0.6 # rear spar position as x/c
