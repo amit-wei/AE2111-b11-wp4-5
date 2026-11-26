@@ -58,6 +58,10 @@ Change shared values in `geometry.py`, not inside the other scripts.
 - The 1.5 safety factor (`geo.sf`) is applied **only to the final stresses**: margin = failure stress / (1.5 × applied
   stress). Loads, shear, moment, torque, deflection and twist are limit values, so do not apply the factor to loads or
   to `n`. Stresses are linear in the loads, so this gives the same stresses as factoring the loads.
+- The load factor `n` is the aerodynamic force normal to the chord divided by the aircraft weight (thrust taken
+  parallel to the chord), so every mass (wing, fuel, engine) is loaded with `n m g` normal to the chord, with no
+  `cos(alpha)`. Reader appendix B.3 and the V-n diagram base `n` on lift instead; the two differ by a few percent at
+  large angles.
 - The angle of attack is solved so that the force normal to the chord (from lift and drag) on both wings equals
   `n W`. At zero airspeed it is set to zero. Outside the XFLR5 range, lift and moment coefficients are extrapolated
   linearly (reader appendix B.3) and drag is scaled with CL² from its 15 deg values.
