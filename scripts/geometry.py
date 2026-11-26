@@ -64,7 +64,8 @@ sp_rear_pos = 0.6 # rear spar position as x/c
 c_x = -((sp_front_pos+(sp_rear_pos-sp_front_pos)/2)*chord_engine) # centroid x location behind LE # 0.15 chord + approx half wingbox at engine location 
 c_z = -thickness_engine/2 # centroid location above bottom surface - approx half the thickness of the wing at engine location
 
-
+print(c_x+en_x_cg)
+print(c_z+en_z_T)
 # AL2024-T81 Material Properties (manual)
 
 al_E = 72400000000 # young's modulus (Pa)
