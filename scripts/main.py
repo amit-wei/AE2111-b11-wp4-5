@@ -16,8 +16,7 @@ OUTPUT_DIR = Path(__file__).parent
 def loading_speed(speed_name, weight, altitude):
     """Return the equivalent airspeed specified by a loading-case speed."""
     weight_mass = vn.weights[weight]
-    rho_h = vn.isa(altitude)[2]
-    stall_speed = vn.stall_speed(weight_mass, vn.CLmax_clean, rho_h)
+    stall_speed = vn.stall_speed(weight_mass, vn.CLmax_clean)
 
     if speed_name == "V_{a, n=-1}":
         return vn.manoeuvre_speed(stall_speed, 1)
@@ -27,7 +26,7 @@ def loading_speed(speed_name, weight, altitude):
         return vn.manoeuvre_speed(stall_speed, 2.5)
     if speed_name == "V_D":
         return vn.dive_speed(vn.V_C, vn.M_C, altitude)
-    if speed_name == "-":
+    if speed_name == "0":
         return 0.0
     raise ValueError(f"Unsupported loading-case speed: {speed_name}")
 
@@ -49,7 +48,7 @@ def plot_diagrams(case_id, y, shear, moment, torque):
 
 
 def run_loading_cases():
-    cases = pd.read_csv(CASE_FILE, sep="\t")
+    cases = pd.read_csv(CASE_FILE, sep="\t", dtype={"Speed": str})
     y, ixx, torsional_constant = stiffness2.profiles()
 
     for case in cases.itertuples(index=False):
@@ -59,10 +58,7 @@ def run_loading_cases():
         thrust = float(case.Thrust_kN) * 1000
         speed = loading_speed(case.Speed, case.Weight, altitude)
 
-        shear = wbx.shear_diagram(
-            speed, case.Weight, thrust, load_factor, altitude, y
-        )
-        moment = wbx.moment_diagram(
+        shear, moment = wbx.shear_moment(
             speed, case.Weight, thrust, load_factor, altitude, y
         )
         torque = wbx.torque_diagram(

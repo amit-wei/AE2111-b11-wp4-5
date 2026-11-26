@@ -1,0 +1,14 @@
+# Local course resources (not shared)
+resources/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Claude / AI assistant files
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+.claudeignore
+.mcp.json

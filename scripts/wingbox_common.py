@@ -2,28 +2,32 @@ import numpy as np
 import pandas as pd
 import scipy as sp
 import scipy.integrate
+import scipy.optimize
 from scipy.interpolate import interp1d
 import geometry as geo
-from vn_diagram import isa
+from vn_diagram import rho0
 import matplotlib.pyplot as plt
 
 cl_data = pd.read_csv(
-    "data/CLvsSPAN_wing.csv",
+    geo.ROOT_DIR.parent / "data" / "CLvsSPAN_wing.csv",
     skiprows=1,
     header=None,
-).to_numpy()
+    skipinitialspace=True,  # blank spacer columns become NaN, not strings
+).to_numpy(dtype=float)
 
 cd_data = pd.read_csv(
-    "data/CDvsSPAN_wing.csv",
+    geo.ROOT_DIR.parent / "data" / "CDvsSPAN_wing.csv",
     skiprows=1,
     header=None,
-).to_numpy()
+    skipinitialspace=True,  # blank spacer columns become NaN, not strings
+).to_numpy(dtype=float)
 
 cm_data = pd.read_csv(
-    "data/CMvsSPAN_wing.csv",
+    geo.ROOT_DIR.parent / "data" / "CMvsSPAN_wing.csv",
     skiprows=1,
     header=None,
-).to_numpy()
+    skipinitialspace=True,  # blank spacer columns become NaN, not strings
+).to_numpy(dtype=float)
 
 root_ind = np.argmin(np.abs(cl_data[:,0]))
 
@@ -32,11 +36,49 @@ cd_data = cd_data[root_ind:, :]
 cm_data = cm_data[root_ind:, :]
 y_data = cl_data[:,0]
 
+# XFLR5 was run from -4 to 15 deg in 0.5 deg steps, with one value column per angle
+xflr_angles = np.arange(-4.0, 15.5, 0.5)
+
 def ang_ind(ang):
     ind = 25 + ang * 6
-    return int(ind)
+    return int(round(ind))
+
+def coeff_dist(data, ang):
+    """Spanwise coefficients from an XFLR5 table at any angle of attack (deg).
+
+    Between XFLR5 angles: linear interpolation.
+    Outside them: linear extrapolation through the first and last angle (reader appendix B.3).
+    """
+    if xflr_angles[0] <= ang <= xflr_angles[-1]:
+        i = min(np.searchsorted(xflr_angles, ang, side="right"), len(xflr_angles) - 1)
+        low, high = xflr_angles[i - 1], xflr_angles[i]
+    else:
+        low, high = xflr_angles[0], xflr_angles[-1]
+
+    frac = (ang - low) / (high - low)
+    return data[:, ang_ind(low)] + frac * (data[:, ang_ind(high)] - data[:, ang_ind(low)])
+
+def wing_cl(ang):
+    c_arr = geo.chord(y_data)
+    return np.trapezoid(coeff_dist(cl_data, ang) * c_arr, y_data) / np.trapezoid(c_arr, y_data)
+
+def drag_coeff_dist(ang):
+    if xflr_angles[0] <= ang <= xflr_angles[-1]:
+        return coeff_dist(cd_data, ang)
+
+    # induced drag grows with CL^2; extrapolating it linearly would make it negative
+    last = xflr_angles[-1]
+    return coeff_dist(cd_data, last) * (wing_cl(ang) / wing_cl(last))**2
+
+def lift_total(ang, h, V):
+    """Normal force on both wings (N)."""
+    return 2 * np.trapezoid(aero_dist(ang, h, V), y_data)
 
 def find_ang(V, W, n, h):
+    # without airspeed there is no aerodynamic load at any angle
+    if V == 0:
+        return 0.0
+
     # find weight based on type of loading
     if W == 'MTOW':
         w = geo.w_mtow
@@ -45,23 +87,17 @@ def find_ang(V, W, n, h):
     elif W == 'OEW':
         w = geo.w_oew
 
-    # find minimal integer angle at which lift > weight * load factor
-    for ang in range(-4,16,1):
-        if 2 * scipy.integrate.cumulative_trapezoid(aero_dist(ang, h, V), y_data)[-1] >= w * n * geo.g:
-            break
-
-    return ang
+    # angle at which lift = weight * load factor (raises an error if there is none in this bracket)
+    return scipy.optimize.brentq(lambda ang: lift_total(ang, h, V) - w * n * geo.g, -35.0, 25.0)
 
 def aero_dist(ang, h, V):
-    col_ind = ang_ind(ang)
     ang_rad = np.radians(ang)
     
-    cl_arr = cl_data[:,col_ind]
-    cd_arr = cd_data[:,col_ind]
+    cl_arr = coeff_dist(cl_data, ang)
+    cd_arr = drag_coeff_dist(ang)
     c_arr = geo.chord(y_data)
 
-    T, p, rho, a = isa(h)
-    q = rho * V**2 / 2
+    q = rho0 * V**2 / 2  # V is equivalent airspeed, so sea-level density at any altitude
 
     L_prime = cl_arr * q * c_arr
     D_prime = cd_arr * q * c_arr
@@ -81,99 +117,81 @@ def inert_dist(ang, weight):
     return geo.g * W * np.cos(ang_rad)
 
 def moment_dist(ang, h, V):
-    col_ind = ang_ind(ang)
-    cm_arr = cm_data[:, col_ind]
+    cm_arr = coeff_dist(cm_data, ang)
     c_arr = geo.chord(y_data)
 
-    T, p, rho, a = isa(h)
-    q = rho * V**2 / 2
+    q = rho0 * V**2 / 2  # V is equivalent airspeed
 
     M_aero_prime = cm_arr * q * (c_arr**2)
 
     return M_aero_prime
 
+# Sign convention (reader appendices C and D):
+#   V(y) = net upward load outboard of y
+#   dM/dy = V, so upward lift gives a negative M, and M = -E I v''
+
+def shear_moment(V, W, T, n, h, y):
+    """Shear force and bending moment at the spanwise positions y."""
+
+    # find angle of attack for given flight condition
+    ang = find_ang(V, W, n, h)
+
+    # distributed forces, positive upward
+    force_dist = aero_dist(ang, h, V) - n * inert_dist(ang, W)
+
+    # integrate on a fine grid, as the XFLR5 stations are too coarse for the moment
+    y_fine = np.linspace(y_data[0], y_data[-1], 5001)
+    force_fine = np.interp(y_fine, y_data, force_dist)
+
+    # integrate from the tip: shear first, then the moment from that same shear
+    # (integrating towards decreasing y flips the sign)
+    y_flipped = y_fine[::-1]
+    shear_flipped = -scipy.integrate.cumulative_trapezoid(force_fine[::-1], y_flipped, initial=0)
+    moment_flipped = scipy.integrate.cumulative_trapezoid(shear_flipped, y_flipped, initial=0)
+
+    shear_interp = interp1d(y_fine, shear_flipped[::-1], kind='linear', bounds_error=False, fill_value="extrapolate")
+    moment_interp = interp1d(y_fine, moment_flipped[::-1], kind='linear', bounds_error=False, fill_value="extrapolate")
+
+    # engine point load (downward for positive n), added at y so the step stays sharp
+    engine_load = geo.en_mass * geo.g * n * np.cos(np.radians(ang))
+    inboard = np.less_equal(y, geo.en_y)
+
+    shear = shear_interp(y) - engine_load * inboard
+    moment = moment_interp(y) + engine_load * (geo.en_y - np.asarray(y)) * inboard
+
+    return shear, moment
+
 def shear_diagram(V, W, T, n, h, y):
+    return shear_moment(V, W, T, n, h, y)[0]
 
-    # find angle of attack for given flight condition
-    ang = find_ang(V, W, n, h)
+def moment_diagram(V, W, T, n, h, y):
+    return shear_moment(V, W, T, n, h, y)[1]
 
-    # distributed forces
-    force_dist = aero_dist(ang, h, V) - n * inert_dist(ang, W)
-
-    # engine point masses
-    engine_step = np.less_equal(y_data, geo.en_y) * geo.en_mass * geo.g * n * np.cos(np.radians(ang))
-
-    # integration
-    y_flipped = y_data[::-1]
-    force_flipped = force_dist[::-1]
-    engine_step_flipped = engine_step[::-1]
-
-    V_flipped = scipy.integrate.cumulative_trapezoid(force_flipped, y_flipped, initial=0)
-    V_flipped += engine_step_flipped
-
-    shear = V_flipped[::-1]
-
-    shear_interp = interp1d(y_data, shear, kind='linear', bounds_error=False, fill_value="extrapolate")
-
-    return shear_interp(y)
-
-def moment_diagram(V, W, T, n, h, y): 
-
-    # find angle of attack for given flight condition
-    ang = find_ang(V, W, n, h)
-    
-    # distributed forces
-    force_dist = aero_dist(ang, h, V) - n * inert_dist(ang, W)
-
-    # engine point masses
-    engine_step = np.less_equal(y_data, geo.en_y) * geo.en_mass * geo.g * n * np.cos(np.radians(ang))
-
-    # integration for shear
-    y_flipped = y_data[::-1]
-    force_flipped = force_dist[::-1]
-    engine_step_flipped = engine_step[::-1]
-
-    V_flipped = scipy.integrate.cumulative_trapezoid(force_flipped, y_flipped, initial=0)
-    V_flipped -= engine_step_flipped
-
-    # integration for bending moment
-    M_flipped = scipy.integrate.cumulative_trapezoid(V_flipped, y_flipped, initial=0)
-    
-    moment = M_flipped[::-1]
-
-    moment_interp = interp1d(y_data, moment, kind='linear', bounds_error=False, fill_value="extrapolate")
-
-    return moment_interp(y)
+# Torque sign convention: positive is nose-up. T(y) = applied nose-up moment outboard of y.
+# geo.en_x_cg is positive aft, geo.en_z_T is positive upward.
 
 def torque_diagram(V, W, T, n, h, y):
 
     # find angle of attack for given flight condition
     ang = find_ang(V, W, n, h)
-    
-    m_dist = - moment_dist(ang, h, V)
 
-    # moment due to engine weight
-    W_eng = geo.en_mass * geo.g * n * geo.en_x_cg * np.cos(np.radians(ang))
+    # distributed aerodynamic pitching moment (positive Cm is nose-up)
+    m_dist = moment_dist(ang, h, V)
 
-    # moment due to engine thrust
-    T_eng = geo.en_z_T * T
+    # integrate from the tip (integrating towards decreasing y flips the sign)
+    aero_flipped = -scipy.integrate.cumulative_trapezoid(m_dist[::-1], y_data[::-1], initial=0)
+    aero_interp = interp1d(y_data, aero_flipped[::-1], kind='linear', bounds_error=False, fill_value="extrapolate")
 
-    # moment distribution
-    moment_step = np.less_equal(y_data, geo.en_y) * (-T_eng + W_eng)
+    # engine weight acts downward: nose-up if its cg is aft, nose-down if forward
+    weight_moment = n * geo.en_mass * geo.g * np.cos(np.radians(ang)) * geo.en_x_cg
 
-    # integration
-    y_flipped = y_data[::-1]
-    m_flipped = m_dist[::-1]
-    moment_step_flipped = moment_step[::-1]
+    # thrust acts forward: nose-up if its line is below, nose-down if above
+    thrust_moment = -T * geo.en_z_T
 
-    M_flipped = scipy.integrate.cumulative_trapezoid(m_flipped, y_flipped, initial=0)
-    M_flipped += moment_step_flipped
+    # engine moment applies inboard of the engine, added at y so the step stays sharp
+    inboard = np.less_equal(y, geo.en_y)
 
-    torque = M_flipped[::-1]
-
-    torque_interp = interp1d(y_data, torque, kind='linear', bounds_error=False, fill_value="extrapolate")
-
-    return torque_interp(y)
+    return aero_interp(y) + (weight_moment + thrust_moment) * inboard
 
 # test load case
 n = 1.5

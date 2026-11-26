@@ -98,4 +98,4 @@ if __name__ == "__main__":
     for h in altitudes:
         for name, m in weights.items():
             curves, corners = vn_envelope(m, h, V_C, M_C, V_F, CLmax_clean, CLmax_land)
-            plot_vn(curves, corners, f"{name}, h = {h:.0f} m", f"vn_{name}_{h:.0f}.png")
+            plot_vn(curves, corners, f"{name}, h = {h:.0f} m", geo.ROOT_DIR / f"vn_{name}_{h:.0f}.png")
