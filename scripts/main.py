@@ -54,6 +54,10 @@ def run_loading_cases():
     #y, ixx, torsional_constant = stiffness2.profiles()
     y = np.linspace(0, geo.b / 2, 1001)
 
+    shear_list=[]
+    moment_list=[]
+    torque_list=[]
+
     for case in cases.itertuples(index=False):
         case_id = int(case.Case_ID)
         altitude = float(case.Altitude_m)
@@ -76,13 +80,17 @@ def run_loading_cases():
         #    y, moment, torque, ixx, torsional_constant
         #)
 
+        shear_list.append(shear)
+        moment_list.append(moment)
+        torque_list.append(torque)
+
         plot_diagrams(case_id, details, y, shear, moment, torque)
         #print(
         #    f"Case {case_id}: V={speed:.2f} m/s, "
         #    f"tip deflection={deflection[-1]:.4f} m, "
         #    f"tip twist={twist[-1] * 180 / np.pi:.4f} deg"
         #)
-        return shear, moment, torque
+    return shear_list, moment_list, torque_list
 
 if __name__ == "__main__":
     run_loading_cases()
