@@ -10,9 +10,11 @@ from unittest import mock
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from optional_stiffness import main, needs_stiffness, stiffness2  # also puts scripts/ on the path
+import deflection as dfl
+import main
+import stiffness
 import geometry as geo
 import vn_diagram as vn
 import wingbox_common as wbx
@@ -75,17 +77,15 @@ class HandCalculations(unittest.TestCase):
         expected = -w * (L - y) ** 2 / 2 + P * (geo.en_y - y) * inboard
         np.testing.assert_allclose(moment, expected, rtol=5e-3, atol=100)
 
-    @needs_stiffness("deflection")
     def test_cantilever_uniform_load(self):
         # constant EI and GJ: tip deflection w L^4 / (8 E I), tip twist T L / (G J)
         L, w, T, I, J = 10.0, 5000.0, 2000.0, 1e-4, 2e-4
         y = np.linspace(0, L, 5001)
         moment = -w * (L - y) ** 2 / 2  # negative for upward load
-        v, theta = stiffness2.deflection(y, moment, np.full_like(y, T), I, J)
+        v, theta = dfl.deflection(y, moment, np.full_like(y, T), I, J)
         self.assertAlmostEqual(v[-1] / (w * L ** 4 / (8 * geo.al_E * I)), 1, places=6)
         self.assertAlmostEqual(theta[-1] / (T * L / (geo.al_G * J)), 1, places=9)
 
-    @needs_stiffness("deflection")
     def test_upward_load_bends_wing_up(self):
         y = np.linspace(0, geo.b / 2, 200)
         args = (150.0, "ZFW", 0.0, 1.0, 0.0)
@@ -93,7 +93,7 @@ class HandCalculations(unittest.TestCase):
              mock.patch.object(wbx, "inert_dist", return_value=np.zeros_like(wbx.y_data)), \
              mock.patch.object(geo, "en_mass", 0.0):
             moment = wbx.moment_diagram(*args, y)
-        v, _ = stiffness2.deflection(y, moment, np.zeros_like(y), 1e-4, 1e-4)
+        v, _ = dfl.deflection(y, moment, np.zeros_like(y), 1e-4, 1e-4)
         self.assertGreater(v[-1], 0)
 
     def test_altitude_changes_loads_only_through_mach_at_same_eas(self):
@@ -133,11 +133,10 @@ class Coefficients(unittest.TestCase):
 
 
 class Airfoil(unittest.TestCase):
-    @needs_stiffness("x_af", "z_upper", "z_lower")
     def test_thickness_matches_geometry(self):
         x = np.linspace(0, 1, 2001)
-        thickness = (np.interp(x, stiffness2.x_af, stiffness2.z_upper)
-                     - np.interp(x, stiffness2.x_af, stiffness2.z_lower))
+        thickness = (np.interp(x, stiffness.x_up, stiffness.z_up)
+                     - np.interp(x, stiffness.x_lo, stiffness.z_lo))
         self.assertAlmostEqual(thickness.max(), geo.tc_af, delta=5e-4)
         self.assertGreaterEqual(thickness.min(), 0)
 

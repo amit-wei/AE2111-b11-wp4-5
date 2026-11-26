@@ -6,7 +6,8 @@ ROOT_DIR = Path(__file__).resolve().parent
 # General
 
 g = 9.80665 # gravitational acceleration
-sf = 1.5 # safety factor
+sf = 1.5 # safety factor (CS 25.303): applied to the final stresses only, e.g. margin = failure stress / (sf * applied stress)
+           # loads, deflection and twist stay at limit values
 af_path = ROOT_DIR.parent/"data"/"airfoil.dat" # SC(2)-0712 coordinates, Selig format
 
 # Planform (manual)
@@ -54,9 +55,15 @@ en_x_cg = -2.828 # engine cg chordwise position rel. to local LE (m), positive =
 en_z_T = -1.05 # thrust line vertical position relative to chord line (m), positive = below
 
 # Wing structure (manual)
+chord_engine=2.9695 #m, chord at engine location
+thickness_engine=0.3563 #m, thickness at engine location
 
 sp_front_pos = 0.15 # front spar position as x/c
 sp_rear_pos = 0.6 # rear spar position as x/c
+
+c_x = -((sp_front_pos+(sp_rear_pos-sp_front_pos)/2)*chord_engine) # centroid x location behind LE # 0.15 chord + approx half wingbox at engine location 
+c_z = -thickness_engine/2 # centroid location above bottom surface - approx half the thickness of the wing at engine location
+
 
 # AL2024-T81 Material Properties (manual)
 
