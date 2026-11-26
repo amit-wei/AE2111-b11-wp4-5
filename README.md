@@ -32,7 +32,7 @@ thrust `T` in N, load factor `n`, altitude `h` in m and spanwise positions `y` i
 | `scripts/geometry.py` | Shared inputs: planform, weights, engine, spar positions, material, speeds |
 | `scripts/aero_data.py` | Reads the XFLR5 tables for one half wing; Mach number and compressibility correction |
 | `scripts/wingbox_common.py` | Aerodynamic and inertial loads; shear, moment and torque |
-| `scripts/stiffness.py` | Wing box cross-section: I and J at a spanwise position (`section(y)`) |
+| `scripts/stiffness.py` | Wing box cross-section: I and J at a spanwise position (`section(y)`); optional middle spar (two-cell torsion, reader appendix D.1), off when `t_mid` is 0 |
 | `scripts/deflection.py` | I and J along the span, deflection and twist from the moment and torque, limit checks and plots |
 | `scripts/vn_diagram.py` | ISA atmosphere and CS-25 manoeuvre envelope |
 | `scripts/main.py` | Runs the loading cases, deflection and twist, and plots the diagrams |
@@ -52,8 +52,9 @@ Change shared values in `geometry.py`, not inside the other scripts.
 - Torque and twist are positive **nose-up**. Deflection and twist are integrated from a clamped root
   (`v = v' = theta = 0` at `y = 0`). The limits are checked on the largest value anywhere along the span:
   deflection 15% of the total span, twist ±10°.
-- The torque code treats `en_x_cg` as positive **aft** and `en_z_T` as positive **upward**, so both are negative
-  (engine ahead of and below the wing).
+- The torque code uses engine arms relative to the box centroid: `en_x_cg + c_x` (x positive aft, from the engine CG)
+  and `en_z_T + c_z` (z positive up; `en_z_T` is measured from the lower surface). Both are negative (engine ahead
+  of and below the centroid). `c_x` and `c_z` store the negative of the centroid position.
 - The 1.5 safety factor (`geo.sf`) is applied **only to the final stresses**: margin = failure stress / (1.5 × applied
   stress). Loads, shear, moment, torque, deflection and twist are limit values, so do not apply the factor to loads or
   to `n`. Stresses are linear in the loads, so this gives the same stresses as factoring the loads.

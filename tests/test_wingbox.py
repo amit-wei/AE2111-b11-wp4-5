@@ -153,15 +153,17 @@ class TorqueSigns(unittest.TestCase):
     def test_engine_is_below_and_ahead(self):
         self.assertLess(geo.en_z_T, 0)
         self.assertLess(geo.en_x_cg, 0)
+        self.assertLess(geo.en_x_cg + geo.c_x, 0)
+        self.assertLess(geo.en_z_T + geo.c_z, 0)
 
     def test_thrust_below_wing_is_nose_up(self):
         torque, _ = self.root_and_outboard(thrust=1000.0)
-        np.testing.assert_allclose(torque, [-geo.en_z_T * 1000.0, 0], atol=1e-9)
+        np.testing.assert_allclose(torque, [-(geo.en_z_T + geo.c_z) * 1000.0, 0], atol=1e-9)
         self.assertGreater(torque[0], 0)
 
     def test_engine_weight_ahead_of_wing_is_nose_down(self):
         torque, _ = self.root_and_outboard(n=1.0)
-        np.testing.assert_allclose(torque, [geo.en_mass * geo.g * geo.en_x_cg, 0], atol=1e-9)
+        np.testing.assert_allclose(torque, [geo.en_mass * geo.g * (geo.en_x_cg + geo.c_x), 0], atol=1e-9)
         self.assertLess(torque[0], 0)
 
     def test_positive_pitching_moment_is_nose_up(self):
