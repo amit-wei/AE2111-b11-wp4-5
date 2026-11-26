@@ -58,10 +58,7 @@ def run_loading_cases():
         thrust = float(case.Thrust_kN) * 1000
         speed = loading_speed(case.Speed, case.Weight, altitude)
 
-        shear = wbx.shear_diagram(
-            speed, case.Weight, thrust, load_factor, altitude, y
-        )
-        moment = wbx.moment_diagram(
+        shear, moment = wbx.shear_moment(
             speed, case.Weight, thrust, load_factor, altitude, y
         )
         torque = wbx.torque_diagram(
