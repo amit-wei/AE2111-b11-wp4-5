@@ -30,7 +30,6 @@ thrust `T` in N, load factor `n`, altitude `h` in m and spanwise positions `y` i
 | File | Contents |
 |---|---|
 | `scripts/geometry.py` | Shared inputs: planform, weights, engine, spar positions, material, speeds |
-| `scripts/wingbox_design.py` | Internal wing box layout, one `WingBoxDesign` object per design (not used: `stiffness.py` has its own design values for now) |
 | `scripts/aero_data.py` | Reads the XFLR5 tables for one half wing; Mach number and compressibility correction |
 | `scripts/wingbox_common.py` | Aerodynamic and inertial loads; shear, moment and torque |
 | `scripts/stiffness.py` | Wing box cross-section: I and J at a spanwise position (`section(y)`) |
@@ -90,8 +89,7 @@ Results are **not final**:
 
 - Torque has no shear-centre arms for lift, weight or engine loads, and no sweep correction for thrust.
 - The XFLR5 CM data is suspected to use the wrong reference point, so torque is unreliable.
-- The wing box sizes in `wingbox_design.py` are placeholders, with two spars only.
-- The wing box design in `stiffness.py` is a placeholder, with its own planform values; it does not read
-  `geometry.py` or `wingbox_design.py` yet.
+- The wing box design in `stiffness.py` is a placeholder (two spars only), with its own planform values; it does
+  not read `geometry.py` yet.
 - There is no stress calculation yet, so the safety factor is not used by any script.
 - The weight inputs are inconsistent: OEW plus maximum payload exceeds MTOW.
