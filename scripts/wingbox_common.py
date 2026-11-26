@@ -164,13 +164,13 @@ def torque_diagram(V, W, T, n, h, y):
     aero_interp = interp1d(y_data, aero_flipped[::-1], kind='linear', bounds_error=False, fill_value="extrapolate")
 
     # engine weight acts downward: nose-up if its cg is aft, nose-down if forward
-    weight_moment = n * geo.en_mass * geo.g * np.cos(np.radians(ang)) * geo.en_x_cg
+    weight_moment = n * geo.en_mass * geo.g * np.cos(np.radians(ang)) * (geo.en_x_cg+geo.c_x)
 
 
     #fix moment arms: add vertical centroid loc and loc to leading edge
 
     # thrust acts forward: nose-up if its line is below, nose-down if above
-    thrust_moment = -T * geo.en_z_T
+    thrust_moment = -T * (geo.en_z_T+geo.c_z)
 
     # engine moment applies inboard of the engine, added at y so the step stays sharp
     inboard = np.less_equal(y, geo.en_y)

@@ -52,11 +52,17 @@ en_mass = 1950.447+884.5 # mass of one engine (kg) +mass of nacelle (kg)
 en_T = 146790 # thrust of one engine (N)
 en_x_cg = -2.828 # engine cg chordwise position rel. to local LE (m), positive = measured forward
 en_z_T = -1.05 # thrust line vertical position relative to chord line (m), positive = below
+chord_engine = 2.9695 #m, chord length at engine location
+thickness_engine = 0.3563 #m, thickness at engine location
 
 # Wing structure (manual)
 
 sp_front_pos = 0.15 # front spar position as x/c
 sp_rear_pos = 0.6 # rear spar position as x/c
+
+c_x = (sp_front_pos+(sp_rear_pos-sp_front_pos)/2*chord_engine) # centroid x location behind LE # 0.15 chord + approx half wingbox at engine location 
+c_z = thickness_engine/2 # centroid location above bottom surface - approx half the thickness of the wing at engine location
+
 
 # AL2024-T81 Material Properties (manual)
 
