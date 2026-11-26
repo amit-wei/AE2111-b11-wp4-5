@@ -143,7 +143,7 @@ def shear_moment(V, W, T, n, h, y):
     return shear, moment
 
 def shear_diagram(V, W, T, n, h, y):
-    return shear_moment(V, W, T, n, h, y)[0]
+    return -shear_moment(V, W, T, n, h, y)[0]
 
 def moment_diagram(V, W, T, n, h, y):
     return shear_moment(V, W, T, n, h, y)[1]
