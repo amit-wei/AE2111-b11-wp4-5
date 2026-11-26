@@ -9,8 +9,8 @@ import vn_diagram as vn
 import wingbox_common as wbx
 
 
-CASE_FILE = Path(__file__).with_name("loading cases")
-OUTPUT_DIR = Path(__file__).parent
+LOADING_CASE_DIR = Path(__file__).parent / "loading_cases"
+CASE_FILE = LOADING_CASE_DIR / "loading_cases.txt"
 
 
 def loading_speed(speed_name, weight, altitude):    # !! Equivalent airspeeds
@@ -44,11 +44,12 @@ def plot_diagrams(case_id, details, y, shear, moment, torque):
     axes[2].set_xlabel("Spanwise position [m]")
     figure.suptitle(f"Loading case {case_id}\n{details}", fontsize=11)
     figure.tight_layout(rect=(0, 0, 1, 0.91))
-    figure.savefig(OUTPUT_DIR / f"loading_case_{case_id}_diagrams.png", dpi=200)
+    figure.savefig(LOADING_CASE_DIR / f"loading_case_{case_id}_diagrams.png", dpi=200)
     plt.close(figure)
 
 
 def run_loading_cases():
+    LOADING_CASE_DIR.mkdir(parents=True, exist_ok=True)
     cases = pd.read_csv(CASE_FILE, sep="\t", dtype={"Speed": str})
     y, ixx, torsional_constant = stiffness2.profiles()
 
