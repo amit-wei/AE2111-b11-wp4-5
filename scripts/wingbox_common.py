@@ -109,7 +109,7 @@ def shear_diagram(V, W, T, n, h, y):
     engine_step_flipped = engine_step[::-1]
 
     V_flipped = scipy.integrate.cumulative_trapezoid(force_flipped, y_flipped, initial=0)
-    V_flipped -= engine_step_flipped
+    V_flipped += engine_step_flipped
 
     shear = V_flipped[::-1]
 
@@ -141,7 +141,7 @@ def moment_diagram(V, W, T, n, h, y):
     
     moment = M_flipped[::-1]
 
-    moment_interp = interp1d(y_data, moment, kind='nearest', bounds_error=False, fill_value="extrapolate")
+    moment_interp = interp1d(y_data, moment, kind='linear', bounds_error=False, fill_value="extrapolate")
 
     return moment_interp(y)
 
@@ -171,7 +171,7 @@ def torque_diagram(V, W, T, n, h, y):
 
     torque = M_flipped[::-1]
 
-    torque_interp = interp1d(y_data, torque, kind='nearest', bounds_error=False, fill_value="extrapolate")
+    torque_interp = interp1d(y_data, torque, kind='linear', bounds_error=False, fill_value="extrapolate")
 
     return torque_interp(y)
 
@@ -183,7 +183,7 @@ def torque_diagram(V, W, T, n, h, y):
 # h = 100
 
 # # test: does it look good?
-# y_list = np.linspace(0, geo.b/2, 10)
+# y_list = np.linspace(0, geo.b/2, 100)
 # plt.plot(y_list, shear_diagram(V, weight, thrust, n, h, y_list))
 # plt.show()
 # plt.plot(y_list, moment_diagram(V, weight, thrust, n, h, y_list))
