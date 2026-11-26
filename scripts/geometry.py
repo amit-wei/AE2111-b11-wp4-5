@@ -6,7 +6,8 @@ ROOT_DIR = Path(__file__).resolve().parent
 # General
 
 g = 9.80665 # gravitational acceleration
-sf = 1.5 # safety factor
+sf = 1.5 # safety factor (CS 25.303): applied to the final stresses only, e.g. margin = failure stress / (sf * applied stress)
+           # loads, deflection and twist stay at limit values
 af_path = ROOT_DIR.parent/"data"/"airfoil.dat" # SC(2)-0712 coordinates, Selig format
 
 # Planform (manual)
@@ -50,8 +51,8 @@ en_n = 1 # number of engines per wing
 en_y = 4.046 # engine spanwise position from centreline (m)
 en_mass = 1950.447+884.5 # mass of one engine (kg) +mass of nacelle (kg)
 en_T = 146790 # thrust of one engine (N)
-en_x_cg = -2.828 # engine cg chordwise position rel. to local LE (m), positive = measured forward
-en_z_T = -1.05 # thrust line vertical position relative to chord line (m), positive = below
+en_x_cg = -2.828 # engine cg chordwise position rel. to local LE (m), positive = aft, so negative = ahead of the LE
+en_z_T = -1.05 # thrust line vertical position relative to chord line (m), positive = up, so negative = below
 
 # Wing structure (manual)
 
