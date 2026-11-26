@@ -26,8 +26,8 @@ def mach_to_eas(M, h):
     T, p, rho, a = isa(h)
     return M * a * np.sqrt(rho / rho0)
 
-def stall_speed(m, CLmax):
-    return np.sqrt((2 * m * g) / (rho0 * S * CLmax))
+def stall_speed(m, CLmax, rho=rho0):
+    return np.sqrt((2 * m * g) / (rho * S * CLmax))
 
 # CS25
 
