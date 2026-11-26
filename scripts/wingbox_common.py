@@ -74,7 +74,7 @@ def inert_dist(ang, weight):
     ang_rad = np.radians(ang)
 
     if weight == 'MTOW':
-        W = geo.wing_mass_dist(abs(y_data)) + geo.fuel_mass_dist(abs(y_data), geo.w_f_mtow)
+        W = geo.wing_mass_dist(abs(y_data)) + geo.fuel_mass_dist(abs(y_data), geo.w_f_mf)
     else:
         W = geo.wing_mass_dist(abs(y_data))
 
@@ -150,7 +150,7 @@ def torque_diagram(V, W, T, n, h, y):
     # find angle of attack for given flight condition
     ang = find_ang(V, W, n, h)
     
-    m_dist = moment_dist(ang, h, V)
+    m_dist = - moment_dist(ang, h, V)
 
     # moment due to engine weight
     W_eng = geo.en_mass * geo.g * n * geo.en_x_cg * np.cos(np.radians(ang))
@@ -159,7 +159,7 @@ def torque_diagram(V, W, T, n, h, y):
     T_eng = geo.en_z_T * T
 
     # moment distribution
-    moment_step = np.less_equal(y_data, geo.en_y) * (T_eng + W_eng)
+    moment_step = np.less_equal(y_data, geo.en_y) * (-T_eng + W_eng)
 
     # integration
     y_flipped = y_data[::-1]
