@@ -74,7 +74,7 @@ def inert_dist(ang, weight):
     ang_rad = np.radians(ang)
 
     if weight == 'MTOW':
-        W = geo.wing_mass_dist(abs(y_data)) + geo.fuel_mass_dist(abs(y_data), geo.w_f_mtow)
+        W = geo.wing_mass_dist(abs(y_data)) + geo.fuel_mass_dist(abs(y_data), geo.w_f_mf)
     else:
         W = geo.wing_mass_dist(abs(y_data))
 
