@@ -4,7 +4,7 @@ import pandas as pd
 from pathlib import Path
 import math
 import geometry as geo
-#import stiffness2
+import deflection as dfl
 import vn_diagram as vn
 import wingbox_common as wbx
 
@@ -51,8 +51,9 @@ def plot_diagrams(case_id, details, y, shear, moment, torque):
 def run_loading_cases():
     LOADING_CASE_DIR.mkdir(parents=True, exist_ok=True)
     cases = pd.read_csv(CASE_FILE, sep="\t", dtype={"Speed": str})
-    #y, ixx, torsional_constant = stiffness2.profiles()
     y = np.linspace(0, geo.b / 2, 1001)
+    ixx, j = dfl.section_profiles(y)
+    dfl.plot_section(y, ixx, j)
 
     shear_list=[]
     moment_list=[]
@@ -76,20 +77,21 @@ def run_loading_cases():
         torque = wbx.torque_diagram(
             speed, case.Weight, thrust, load_factor, altitude, y
         )
-        #deflection, twist = stiffness2.deflection(
-        #    y, moment, torque, ixx, torsional_constant
-        #)
+        v, theta = dfl.deflection(y, moment, torque, ixx, j)
+        v_max, twist_max, ok = dfl.check_limits(v, theta)
 
         shear_list.append(shear)
         moment_list.append(moment)
         torque_list.append(torque)
 
         plot_diagrams(case_id, details, y, shear, moment, torque)
-        #print(
-        #    f"Case {case_id}: V={speed:.2f} m/s, "
-        #    f"tip deflection={deflection[-1]:.4f} m, "
-        #    f"tip twist={twist[-1] * 180 / np.pi:.4f} deg"
-        #)
+        dfl.plot_deflection(case_id, details, y, v, theta)
+        print(
+            f"Case {case_id}: V={speed:.2f} m/s, "
+            f"max deflection={v_max:.4f} m (limit {dfl.max_deflection:.3f}), "
+            f"max twist={twist_max:.3f} deg (limit {dfl.max_twist:.0f}), "
+            f"{'OK' if ok else 'EXCEEDS LIMIT'}"
+        )
     return shear_list, moment_list, torque_list
 
 if __name__ == "__main__":

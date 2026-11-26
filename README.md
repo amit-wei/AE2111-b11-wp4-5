@@ -16,12 +16,12 @@ If you manage your own virtual environment, install `numpy`, `scipy`, `pandas` a
 
 | Command | What it does |
 |---|---|
+| `uv run python scripts/main.py` | Runs every loading case: prints the largest deflection and twist with a pass/fail against the limits, saves shear, moment and torque plots in `scripts/loading_cases/`, and I, J, deflection and twist plots in `scripts/stiffness_plots/` |
 | `uv run python scripts/vn_diagram.py` | Shows the six V-n diagrams one by one and saves them in `scripts/vn_diagrams/` |
-| `uv run python -m unittest discover tests -v` | Runs the tests; those that need the missing `stiffness2` module are skipped |
+| `uv run python -m unittest discover tests -v` | Runs the tests |
 
-`scripts/main.py`, which runs the loading cases, **cannot run at the moment**: it imports `scripts/stiffness2.py`,
-which has been removed. Until that is replaced there are no loading-case plots, deflection or twist.
-The loads can still be computed from Python with `shear_moment(V, W, T, n, h, y)` and
+`run_loading_cases()` in `main.py` also returns the shear, moment and torque arrays of every case, on 1001 spanwise
+positions from 0 to `b/2`. The loads can be computed directly with `shear_moment(V, W, T, n, h, y)` and
 `torque_diagram(V, W, T, n, h, y)` in `wingbox_common.py`: `V` in m/s EAS, `W` one of `"MTOW"`, `"ZFW"` or `"OEW"`,
 thrust `T` in N, load factor `n`, altitude `h` in m and spanwise positions `y` in m.
 
@@ -30,14 +30,15 @@ thrust `T` in N, load factor `n`, altitude `h` in m and spanwise positions `y` i
 | File | Contents |
 |---|---|
 | `scripts/geometry.py` | Shared inputs: planform, weights, engine, spar positions, material, speeds |
-| `scripts/wingbox_design.py` | Internal wing box layout, one `WingBoxDesign` object per design (not used by any script at the moment) |
 | `scripts/aero_data.py` | Reads the XFLR5 tables for one half wing; Mach number and compressibility correction |
 | `scripts/wingbox_common.py` | Aerodynamic and inertial loads; shear, moment and torque |
+| `scripts/stiffness.py` | Wing box cross-section: I and J at a spanwise position (`section(y)`) |
+| `scripts/deflection.py` | I and J along the span, deflection and twist from the moment and torque, limit checks and plots |
 | `scripts/vn_diagram.py` | ISA atmosphere and CS-25 manoeuvre envelope |
-| `scripts/main.py` | Runs the loading cases and plots the diagrams (cannot run, see above) |
-| `scripts/loading_cases/loading_cases.txt` | Tab-separated list of loading cases (the plots in the same folder are `main.py` output and are not regenerated while it cannot run) |
+| `scripts/main.py` | Runs the loading cases, deflection and twist, and plots the diagrams |
+| `scripts/loading_cases/loading_cases.txt` | Tab-separated list of loading cases (the plots in the same folder are `main.py` output) |
 | `data/*vsSPAN_wing.csv` | XFLR5 spanwise CL, CD and CM, -4 to 15 deg in 0.5 deg steps |
-| `data/airfoil.dat` | SC(2)-0712 coordinates (Selig format; not read by any script at the moment) |
+| `data/airfoil.dat` | SC(2)-0712 coordinates (Selig format) |
 
 Change shared values in `geometry.py`, not inside the other scripts.
 
@@ -48,9 +49,14 @@ Change shared values in `geometry.py`, not inside the other scripts.
   only through the Mach number.
 - Shear is the net **upward** load outboard of `y`, with `dM/dy = V`. Upward lift gives a **negative** moment, so
   `M = -E I v''` with deflection `v` positive upward.
-- Torque is positive **nose-up**.
+- Torque and twist are positive **nose-up**. Deflection and twist are integrated from a clamped root
+  (`v = v' = theta = 0` at `y = 0`). The limits are checked on the largest value anywhere along the span:
+  deflection 15% of the total span, twist ±10°.
 - The torque code treats `en_x_cg` as positive **aft** and `en_z_T` as positive **upward**, so both are negative
-  (engine ahead of and below the wing). The comments next to them in `geometry.py` currently say the opposite.
+  (engine ahead of and below the wing).
+- The 1.5 safety factor (`geo.sf`) is applied **only to the final stresses**: margin = failure stress / (1.5 × applied
+  stress). Loads, shear, moment, torque, deflection and twist are limit values, so do not apply the factor to loads or
+  to `n`. Stresses are linear in the loads, so this gives the same stresses as factoring the loads.
 - The angle of attack is solved so that the force normal to the chord (from lift and drag) on both wings equals
   `n W`. At zero airspeed it is set to zero. Outside the XFLR5 range, lift and moment coefficients are extrapolated
   linearly (reader appendix B.3) and drag is scaled with CL² from its 15 deg values.
@@ -83,7 +89,7 @@ Results are **not final**:
 
 - Torque has no shear-centre arms for lift, weight or engine loads, and no sweep correction for thrust.
 - The XFLR5 CM data is suspected to use the wrong reference point, so torque is unreliable.
-- The wing box sizes in `wingbox_design.py` are placeholders, with two spars only.
-- There is no stiffness calculation (I, J, deflection, twist), and `main.py` cannot run.
-- The 1.5 safety factor is not applied.
+- The wing box design in `stiffness.py` is a placeholder (two spars only), with its own planform values; it does
+  not read `geometry.py` yet.
+- There is no stress calculation yet, so the safety factor is not used by any script.
 - The weight inputs are inconsistent: OEW plus maximum payload exceeds MTOW.
