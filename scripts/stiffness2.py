@@ -11,13 +11,19 @@ from scipy.integrate import cumulative_trapezoid
 import geometry as geo
 from wingbox_design import BASELINE
 
-# airfoil placeholder: symmetric NACA 00xx. Replace by the real SC(2)-0712 file:
-#   data = np.genfromtxt("sc20712.dat", skip_header=1) u need to uncomment this 
+# airfoil shape (x/c, z/c), measured from the chord line
 
-x_af = 0.5 * (1 - np.cos(np.linspace(0, np.pi, 200)))
-z_upper = 5 * geo.tc_af * (0.2969 * np.sqrt(x_af) - 0.1260 * x_af - 0.3516 * x_af**2
-                          + 0.2843 * x_af**3 - 0.1036 * x_af**4)
-z_lower = -z_upper
+def load_airfoil(path):
+    """Read a Selig-format file: a name line, then points from the trailing edge
+    along the upper surface to the leading edge and back along the lower surface."""
+    x, z = np.loadtxt(path, skiprows=1, unpack=True)
+    le = np.argmin(x)
+    x_af = x[le:]  # lower surface, leading to trailing edge
+    z_upper = np.interp(x_af, x[le::-1], z[le::-1])
+    return x_af, z_upper, z[le:]
+
+
+x_af, z_upper, z_lower = load_airfoil(geo.af_path)
 
 
 # section properties at given y 

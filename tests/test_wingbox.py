@@ -118,6 +118,15 @@ class Coefficients(unittest.TestCase):
             self.assertGreaterEqual(wbx.drag_coeff_dist(ang).min(), 0)
 
 
+class Airfoil(unittest.TestCase):
+    def test_thickness_matches_geometry(self):
+        x = np.linspace(0, 1, 2001)
+        thickness = (np.interp(x, stiffness2.x_af, stiffness2.z_upper)
+                     - np.interp(x, stiffness2.x_af, stiffness2.z_lower))
+        self.assertAlmostEqual(thickness.max(), geo.tc_af, delta=5e-4)
+        self.assertGreaterEqual(thickness.min(), 0)
+
+
 class TorqueSigns(unittest.TestCase):
     """Positive torque is nose-up."""
 

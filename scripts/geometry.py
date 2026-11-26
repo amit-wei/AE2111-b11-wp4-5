@@ -7,7 +7,7 @@ ROOT_DIR = Path(__file__).resolve().parent
 
 g = 9.80665 # gravitational acceleration
 sf = 1.5 # safety factor
-af_path = ROOT_DIR.parent/"data"/"airfoil.dat" # path to airfoil data file
+af_path = ROOT_DIR.parent/"data"/"airfoil.dat" # SC(2)-0712 coordinates, Selig format
 
 # Planform (manual)
 
@@ -17,7 +17,7 @@ ct = 1.234 # tip chord
 S = 59.4 # wing area
 Lam_le = 26.72 # leading edge sweep (degrees)
 Gam = 2.597 # dihedral (degrees)
-tc_af = 0.13 # t/c in the airfoil direction
+tc_af = 0.12 # t/c of the airfoil in af_path, as used in XFLR5
 twr = 0 # twist at root (degrees, nose-up positive)
 twt = 0 # twist at tip (degrees, nose-up positive)
 
@@ -25,7 +25,7 @@ twt = 0 # twist at tip (degrees, nose-up positive)
 
 lam = ct / cr # taper ratio
 A = b**2 / S # aspect ratio
-tc_fe = tc_af * np.cos(np.radians(Lam_le)) # t/c in free stream
+tc_fe = tc_af # t/c in free stream: XFLR5 applies the airfoil to streamwise sections, so no sweep correction
 
 def chord(y): # find a chord at specific spanwise point y (y = +-b/2 is at tips)
     return cr - 2 * (cr-ct)/b * np.abs(y)
