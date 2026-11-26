@@ -185,6 +185,9 @@ def torque_diagram(V, W, T, n, h, y):
     # engine weight acts downward: nose-up if its cg is aft, nose-down if forward
     weight_moment = n * geo.en_mass * geo.g * np.cos(np.radians(ang)) * geo.en_x_cg
 
+
+    #fix moment arms: add vertical centroid loc and loc to leading edge
+
     # thrust acts forward: nose-up if its line is below, nose-down if above
     thrust_moment = -T * geo.en_z_T
 

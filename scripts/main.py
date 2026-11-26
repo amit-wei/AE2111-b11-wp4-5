@@ -2,7 +2,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from pathlib import Path
-
+import math
 import geometry as geo
 import stiffness2
 import vn_diagram as vn
@@ -13,10 +13,11 @@ CASE_FILE = Path(__file__).with_name("loading cases")
 OUTPUT_DIR = Path(__file__).parent
 
 
-def loading_speed(speed_name, weight, altitude):
+def loading_speed(speed_name, weight, altitude):    # !! Equivalent airspeeds
     """Return the equivalent airspeed specified by a loading-case speed."""
     weight_mass = vn.weights[weight]
-    stall_speed = vn.stall_speed(weight_mass, vn.CLmax_clean)
+    rho = vn.isa(altitude)[2]
+    stall_speed = vn.stall_speed(weight_mass, vn.CLmax_clean, rho=vn.rho0)
 
     if speed_name == "V_{a, n=-1}":
         return vn.manoeuvre_speed(stall_speed, 1)
