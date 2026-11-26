@@ -10,11 +10,11 @@ from unittest import mock
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from optional_stiffness import main, needs_stiffness, stiffness2  # also puts scripts/ on the path
 import geometry as geo
-import main
-import stiffness2
+import vn_diagram as vn
 import wingbox_common as wbx
 
 
@@ -45,14 +45,15 @@ class LoadCases(unittest.TestCase):
                 self.assertAlmostEqual(moment[0], expected, delta=1e-4 * abs(expected) + 5)
 
     def test_lift_matches_required(self):
+        # integrate the half wing from the centreline on a separate grid, not with the solver's integral
+        y = np.linspace(0, wbx.y_data[-1], 100001)
         for case_id, (V, weight, _, n, h) in load_cases():
             if V == 0:
                 continue
             with self.subTest(case=case_id):
                 ang = wbx.find_ang(V, weight, n, h)
-                lift = 2 * np.trapezoid(wbx.aero_dist(ang, h, V), wbx.y_data)
-                mass = geo.w_mtow if weight == "MTOW" else geo.w_zfw
-                required = n * mass * geo.g
+                lift = 2 * np.trapezoid(np.interp(y, wbx.y_data, wbx.aero_dist(ang, h, V)), y)
+                required = n * vn.weights[weight] * geo.g
                 self.assertAlmostEqual(lift, required, delta=1e-6 * abs(required))
 
 
@@ -74,6 +75,7 @@ class HandCalculations(unittest.TestCase):
         expected = -w * (L - y) ** 2 / 2 + P * (geo.en_y - y) * inboard
         np.testing.assert_allclose(moment, expected, rtol=5e-3, atol=100)
 
+    @needs_stiffness("deflection")
     def test_cantilever_uniform_load(self):
         # constant EI and GJ: tip deflection w L^4 / (8 E I), tip twist T L / (G J)
         L, w, T, I, J = 10.0, 5000.0, 2000.0, 1e-4, 2e-4
@@ -83,6 +85,7 @@ class HandCalculations(unittest.TestCase):
         self.assertAlmostEqual(v[-1] / (w * L ** 4 / (8 * geo.al_E * I)), 1, places=6)
         self.assertAlmostEqual(theta[-1] / (T * L / (geo.al_G * J)), 1, places=9)
 
+    @needs_stiffness("deflection")
     def test_upward_load_bends_wing_up(self):
         y = np.linspace(0, geo.b / 2, 200)
         args = (150.0, "ZFW", 0.0, 1.0, 0.0)
@@ -93,9 +96,20 @@ class HandCalculations(unittest.TestCase):
         v, _ = stiffness2.deflection(y, moment, np.zeros_like(y), 1e-4, 1e-4)
         self.assertGreater(v[-1], 0)
 
-    def test_altitude_does_not_change_loads_at_same_eas(self):
-        np.testing.assert_allclose(wbx.aero_dist(5, 0.0, 120.0), wbx.aero_dist(5, 10668.0, 120.0))
-        np.testing.assert_allclose(wbx.moment_dist(5, 0.0, 120.0), wbx.moment_dist(5, 10668.0, 120.0))
+    def test_altitude_changes_loads_only_through_mach_at_same_eas(self):
+        # same EAS means same dynamic pressure, so only the Prandtl-Glauert factor differs
+        V, high = 120.0, 10668.0
+        factors = []
+        for h in (0.0, high):
+            _, _, rho, a = vn.isa(h)
+            M = V * np.sqrt(vn.rho0 / rho) / a
+            factors.append(1 / np.sqrt(1 - M**2))
+        ratio = factors[1] / factors[0]
+        self.assertGreater(ratio, 1.05)
+
+        np.testing.assert_allclose(wbx.moment_dist(5, high, V), ratio * wbx.moment_dist(5, 0.0, V))
+        # at zero angle the normal force is lift only (drag, which scales differently, drops out)
+        np.testing.assert_allclose(wbx.aero_dist(0, high, V), ratio * wbx.aero_dist(0, 0.0, V))
 
 
 class Coefficients(unittest.TestCase):
@@ -119,6 +133,7 @@ class Coefficients(unittest.TestCase):
 
 
 class Airfoil(unittest.TestCase):
+    @needs_stiffness("x_af", "z_upper", "z_lower")
     def test_thickness_matches_geometry(self):
         x = np.linspace(0, 1, 2001)
         thickness = (np.interp(x, stiffness2.x_af, stiffness2.z_upper)

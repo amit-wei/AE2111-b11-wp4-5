@@ -6,6 +6,9 @@ __pycache__/
 *.pyc
 .venv/
 
+# Editor settings
+.vscode/
+
 # Claude / AI assistant files
 .claude/
 CLAUDE.md

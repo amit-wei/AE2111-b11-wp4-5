@@ -1,39 +1,15 @@
 import numpy as np
-import pandas as pd
 import scipy as sp
 import scipy.integrate
 import scipy.optimize
 from scipy.interpolate import interp1d
 import geometry as geo
+import aero_data
 from vn_diagram import rho0
 import matplotlib.pyplot as plt
 
-cl_data = pd.read_csv(
-    geo.ROOT_DIR.parent / "data" / "CLvsSPAN_wing.csv",
-    skiprows=1,
-    header=None,
-    skipinitialspace=True,  # blank spacer columns become NaN, not strings
-).to_numpy(dtype=float)
-
-cd_data = pd.read_csv(
-    geo.ROOT_DIR.parent / "data" / "CDvsSPAN_wing.csv",
-    skiprows=1,
-    header=None,
-    skipinitialspace=True,  # blank spacer columns become NaN, not strings
-).to_numpy(dtype=float)
-
-cm_data = pd.read_csv(
-    geo.ROOT_DIR.parent / "data" / "CMvsSPAN_wing.csv",
-    skiprows=1,
-    header=None,
-    skipinitialspace=True,  # blank spacer columns become NaN, not strings
-).to_numpy(dtype=float)
-
-root_ind = np.argmin(np.abs(cl_data[:,0]))
-
-cl_data = cl_data[root_ind:, :]
-cd_data = cd_data[root_ind:, :]
-cm_data = cm_data[root_ind:, :]
+# incompressible XFLR5 tables; the load functions apply Prandtl-Glauert through aero_data.corrected_data
+cl_data, cd_data, cm_data = aero_data.cl_raw, aero_data.cd_raw, aero_data.cm_raw
 y_data = cl_data[:,0]
 
 # XFLR5 was run from -4 to 15 deg in 0.5 deg steps, with one value column per angle
@@ -59,16 +35,19 @@ def coeff_dist(data, ang):
     return data[:, ang_ind(low)] + frac * (data[:, ang_ind(high)] - data[:, ang_ind(low)])
 
 def wing_cl(ang):
+    """Incompressible wing lift coefficient at an angle of attack (deg)."""
     c_arr = geo.chord(y_data)
     return np.trapezoid(coeff_dist(cl_data, ang) * c_arr, y_data) / np.trapezoid(c_arr, y_data)
 
-def drag_coeff_dist(ang):
+def drag_coeff_dist(ang, data=cd_data):
+    """Spanwise CD at an angle (deg). Incompressible unless a corrected CD table is passed."""
     if xflr_angles[0] <= ang <= xflr_angles[-1]:
-        return coeff_dist(cd_data, ang)
+        return coeff_dist(data, ang)
 
     # induced drag grows with CL^2; extrapolating it linearly would make it negative
     last = xflr_angles[-1]
-    return coeff_dist(cd_data, last) * (wing_cl(ang) / wing_cl(last))**2
+    # (the CL ratio is the same with or without the compressibility correction)
+    return coeff_dist(data, last) * (wing_cl(ang) / wing_cl(last))**2
 
 def lift_total(ang, h, V):
     """Normal force on both wings (N)."""
@@ -92,9 +71,10 @@ def find_ang(V, W, n, h):
 
 def aero_dist(ang, h, V):
     ang_rad = np.radians(ang)
+    cl_table, cd_table, _ = aero_data.corrected_data(V, h)
     
-    cl_arr = coeff_dist(cl_data, ang)
-    cd_arr = drag_coeff_dist(ang)
+    cl_arr = coeff_dist(cl_table, ang)
+    cd_arr = drag_coeff_dist(ang, cd_table)
     c_arr = geo.chord(y_data)
 
     q = rho0 * V**2 / 2  # V is equivalent airspeed, so sea-level density at any altitude
@@ -117,7 +97,8 @@ def inert_dist(ang, weight):
     return geo.g * W * np.cos(ang_rad)
 
 def moment_dist(ang, h, V):
-    cm_arr = coeff_dist(cm_data, ang)
+    _, _, cm_table = aero_data.corrected_data(V, h)
+    cm_arr = coeff_dist(cm_table, ang)
     c_arr = geo.chord(y_data)
 
     q = rho0 * V**2 / 2  # V is equivalent airspeed

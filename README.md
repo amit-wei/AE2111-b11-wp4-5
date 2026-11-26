@@ -1,0 +1,89 @@
+# AE2111-I Group B11: wing box analysis (WP4)
+
+Wing loads and V-n diagrams for the preliminary wing box design.
+
+## Setup
+
+Needs [uv](https://docs.astral.sh/uv/). From the repo root:
+
+```bash
+uv sync
+```
+
+If you manage your own virtual environment, install `numpy`, `scipy`, `pandas` and `matplotlib`.
+
+## Running
+
+| Command | What it does |
+|---|---|
+| `uv run python scripts/vn_diagram.py` | Shows the six V-n diagrams one by one and saves them in `scripts/vn_diagrams/` |
+| `uv run python -m unittest discover tests -v` | Runs the tests; those that need the missing `stiffness2` module are skipped |
+
+`scripts/main.py`, which runs the loading cases, **cannot run at the moment**: it imports `scripts/stiffness2.py`,
+which has been removed. Until that is replaced there are no loading-case plots, deflection or twist.
+The loads can still be computed from Python with `shear_moment(V, W, T, n, h, y)` and
+`torque_diagram(V, W, T, n, h, y)` in `wingbox_common.py`: `V` in m/s EAS, `W` one of `"MTOW"`, `"ZFW"` or `"OEW"`,
+thrust `T` in N, load factor `n`, altitude `h` in m and spanwise positions `y` in m.
+
+## Files
+
+| File | Contents |
+|---|---|
+| `scripts/geometry.py` | Shared inputs: planform, weights, engine, spar positions, material, speeds |
+| `scripts/wingbox_design.py` | Internal wing box layout, one `WingBoxDesign` object per design (not used by any script at the moment) |
+| `scripts/aero_data.py` | Reads the XFLR5 tables for one half wing; Mach number and compressibility correction |
+| `scripts/wingbox_common.py` | Aerodynamic and inertial loads; shear, moment and torque |
+| `scripts/vn_diagram.py` | ISA atmosphere and CS-25 manoeuvre envelope |
+| `scripts/main.py` | Runs the loading cases and plots the diagrams (cannot run, see above) |
+| `scripts/loading_cases/loading_cases.txt` | Tab-separated list of loading cases (the plots in the same folder are `main.py` output and are not regenerated while it cannot run) |
+| `data/*vsSPAN_wing.csv` | XFLR5 spanwise CL, CD and CM, -4 to 15 deg in 0.5 deg steps |
+| `data/airfoil.dat` | SC(2)-0712 coordinates (Selig format; not read by any script at the moment) |
+
+Change shared values in `geometry.py`, not inside the other scripts.
+
+## Conventions
+
+- SI units. `y` is the spanwise position, from 0 at the centreline to `b/2` at the tip.
+- Speeds are equivalent airspeeds, so dynamic pressure uses sea-level density. Altitude changes the aerodynamic loads
+  only through the Mach number.
+- Shear is the net **upward** load outboard of `y`, with `dM/dy = V`. Upward lift gives a **negative** moment, so
+  `M = -E I v''` with deflection `v` positive upward.
+- Torque is positive **nose-up**.
+- The torque code treats `en_x_cg` as positive **aft** and `en_z_T` as positive **upward**, so both are negative
+  (engine ahead of and below the wing). The comments next to them in `geometry.py` currently say the opposite.
+- The angle of attack is solved so that the force normal to the chord (from lift and drag) on both wings equals
+  `n W`. At zero airspeed it is set to zero. Outside the XFLR5 range, lift and moment coefficients are extrapolated
+  linearly (reader appendix B.3) and drag is scaled with CL² from its 15 deg values.
+- The XFLR5 stations straddle the centreline. `aero_data.py` keeps `y >= 0` and interpolates a row at `y = 0`, so that
+  doubling the half wing counts the centre strip once.
+
+## Compressibility correction
+
+XFLR5 was run at 10 m/s without a compressibility correction. `aero_data.corrected_data(V_eas, h)` returns copies of
+the tables with a Prandtl-Glauert correction at the **freestream** Mach number `M`, with `k = 1 / sqrt(1 - M²)`:
+CL and CM are multiplied by `k` and CD by `k²`. The load functions in `wingbox_common.py` use these copies. The
+tables `cl_data`, `cd_data` and `cm_data`, and `wing_cl`, stay incompressible.
+
+Assumptions:
+
+- Reader appendix E.2 gives the correction for the lift slope. Applying `k` to all the CL and CM data is our own
+  modelling assumption.
+- The rule gives no drag correction. `CD k²` is an approximation that keeps induced drag about unchanged at a given
+  CL. The XFLR5 CD behaves like induced drag only (no viscous or wave drag is included); any other drag added to
+  the table would be scaled by `k²` too.
+- It is a 2D rule applied to the whole 3D wing.
+- It is unreliable above about `M = 0.7`, which loading cases 4, 6 and 8 exceed. The code gives no warning and
+  does not cap the factor; it only raises an error outside `0 <= M < 1`.
+
+The V-n diagrams do not use the correction.
+
+## Current limitations
+
+Results are **not final**:
+
+- Torque has no shear-centre arms for lift, weight or engine loads, and no sweep correction for thrust.
+- The XFLR5 CM data is suspected to use the wrong reference point, so torque is unreliable.
+- The wing box sizes in `wingbox_design.py` are placeholders, with two spars only.
+- There is no stiffness calculation (I, J, deflection, twist), and `main.py` cannot run.
+- The 1.5 safety factor is not applied.
+- The weight inputs are inconsistent: OEW plus maximum payload exceeds MTOW.
