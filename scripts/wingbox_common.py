@@ -94,7 +94,10 @@ def inert_dist(ang, weight):
     else:
         W = geo.wing_mass_dist(abs(y_data))
 
-    return geo.g * W * np.cos(ang_rad)
+    # weight plus inertia normal to the chord, per unit load factor (shear_moment multiplies by n).
+    # No cos(ang): n is the chord-normal aerodynamic force divided by the aircraft weight, as solved
+    # in find_ang, so every mass is loaded with n * m * g normal to the chord.
+    return geo.g * W
 
 def moment_dist(ang, h, V):
     _, _, cm_table = aero_data.corrected_data(V, h)
@@ -134,7 +137,7 @@ def shear_moment(V, W, T, n, h, y):
     moment_interp = interp1d(y_fine, moment_flipped[::-1], kind='linear', bounds_error=False, fill_value="extrapolate")
 
     # engine point load (downward for positive n), added at y so the step stays sharp
-    engine_load = geo.en_mass * geo.g * n * np.cos(np.radians(ang))
+    engine_load = geo.en_mass * geo.g * n
     inboard = np.less_equal(y, geo.en_y)
 
     shear = shear_interp(y) - engine_load * inboard
@@ -164,7 +167,7 @@ def torque_diagram(V, W, T, n, h, y):
     aero_interp = interp1d(y_data, aero_flipped[::-1], kind='linear', bounds_error=False, fill_value="extrapolate")
 
     # engine weight acts downward: nose-up if its cg is aft, nose-down if forward
-    weight_moment = n * geo.en_mass * geo.g * np.cos(np.radians(ang)) * (geo.en_x_cg+geo.c_x)
+    weight_moment = n * geo.en_mass * geo.g * (geo.en_x_cg+geo.c_x)
 
 
     #fix moment arms: add vertical centroid loc and loc to leading edge
