@@ -18,7 +18,7 @@ If you manage your own virtual environment, install `numpy`, `scipy`, `pandas` a
 |---|---|
 | `uv run python scripts/main.py` | Runs every loading case: prints the largest deflection and twist with a pass/fail against the limits, saves shear, moment and torque plots in `scripts/loading_cases/`, and I, J, deflection and twist plots in `scripts/stiffness_plots/` |
 | `uv run python scripts/design_options.py` | WP4.3: analyses the three design options in `designs.py` for every loading case; prints box mass, largest deflection and twist against the limits and the largest bending stress, saves I, J, deflection and twist plots per option in `scripts/stiffness_plots/<option>/`, comparison plots in `scripts/stiffness_plots/comparison/` and `scripts/design_options_summary.csv` |
-| `uv run python scripts/sizing.py` | Re-sizes the three design options to the least material that meets the requirements (about 45 s) and prints the thicknesses to copy into `designs.py` |
+| `uv run python scripts/sizing.py` | Re-sizes the three design options to the least material that meets the requirements (about 4 minutes) and prints the resulting thicknesses; `designs.py` is not changed and still holds the sizing from the earlier torque model |
 | `uv run python scripts/vn_diagram.py` | Shows the six V-n diagrams one by one and saves them in `scripts/vn_diagrams/` |
 | `uv run python -m unittest discover tests -v` | Runs the tests |
 
@@ -105,5 +105,6 @@ Results are **not final**:
   defined), and there is no sweep correction for thrust, so twist is not final.
 - The wing box design in `stiffness.py` is a placeholder (two spars only), with its own planform values; it does
   not read `geometry.py` yet.
-- There is no stress calculation yet, so the safety factor is not used by any script.
+- The only strength checks are bending stress against yield and spar web shear (`sizing.py`), both with the safety
+  factor. There is no buckling analysis yet.
 - The weight inputs are inconsistent: OEW plus maximum payload exceeds MTOW.

@@ -158,7 +158,26 @@ def moment_diagram(V, W, T, n, h, y):
 
 def lift_arm(y, design=stiffness.DEFAULT):
     """Distance (m) of the box centroid aft of the quarter chord at the positions y."""
-    return np.array([stiffness.section_properties(yi, design)["x_c"] for yi in y]) - 0.25 * geo.chord(y)
+    y = np.asarray(y, dtype=float)
+    steps = np.array([stiffness.which_step(yi, design) for yi in y])
+    x_c = np.zeros(len(y))
+    for k in np.unique(steps):
+        # within a step the walls scale with the chord c and the stringer area is fixed, so exactly
+        # area = R c + S and x_c area = P c^2 + Q c: two sections give the whole step (much faster than every y)
+        inside = steps == k
+        ends = [y[inside].min(), y[inside].max()]
+        if ends[0] == ends[1]:
+            x_c[inside] = stiffness.section_properties(ends[0], design)["x_c"]
+            continue
+        p = [stiffness.section_properties(yi, design) for yi in ends]
+        c_ends = stiffness.chord(np.array(ends))
+        area = np.array([q["area"] for q in p])
+        moment = np.array([q["x_c"] for q in p]) * area
+        R, S = np.polyfit(c_ends, area, 1)
+        P, Q = np.polyfit(c_ends, moment / c_ends, 1)
+        c = stiffness.chord(y[inside])
+        x_c[inside] = c * (P * c + Q) / (R * c + S)
+    return x_c - 0.25 * geo.chord(y)
 
 def engine_arms(design=stiffness.DEFAULT):
     """x (positive aft) of the engine cg and z (positive up) of the thrust line from the box centroid (m)."""

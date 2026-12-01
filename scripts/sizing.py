@@ -6,8 +6,10 @@ Requirements and checks, all at limit load from the loading cases in loading_cas
   - spar web shear: tau <= tau_y / 1.5 with tau_y = sigma_y / sqrt(3) (von Mises)
   - minimum gauges and stringer size (manufacturing, handling, fuel-tank wall, lightning strike)
 
-The loads do not depend on the box design (the wing mass is the WP3 Class II value), so every spanwise step
-is sized on its own: the bending material (both skins and the stringers) is scaled down together, keeping each
+Shear and moment do not depend on the box design (the wing mass is the WP3 Class II value), but the torque does: it
+is taken about the box centroid, so it is recomputed for every trial design. The torque at y only depends on the
+box at and outboard of y (the engine arms on the root step, which holds the engine), so the steps are sized one by
+one from the tip to the root: the bending material (both skins and the stringers) is scaled down together, keeping each
 option's skin/stringer split (its design philosophy), until the highest bending stress in the step reaches the
 allowable; the spar webs are thinned the same way against shear and then, by default, kept at one constant
 thickness per spar over the whole span (the thickest step governs). The result is rounded UP to whole tenths of a
@@ -22,6 +24,7 @@ import numpy as np
 import deflection as dfl
 import geometry as geo
 import stiffness
+import wingbox_common as wbx
 
 SIGMA_ALLOW = geo.al_sig_y / geo.sf                 # 300 MPa
 TAU_ALLOW = geo.al_sig_y / np.sqrt(3) / geo.sf      # 173 MPa
@@ -48,6 +51,11 @@ def web_shear_stress(y, shear, torque, design=stiffness.DEFAULT):
     return tau
 
 
+def case_torque(design, y, case):
+    """Torque of one loading case (from design_options.load_cases) on this design at the positions y."""
+    return wbx.torque_diagram(*case["flight"], y, design)
+
+
 def _step_masks(design, y):
     starts = list(design.step_start) + [np.inf]
     return [(y >= starts[k]) & (y < starts[k + 1]) for k in range(len(design.step_start))]
@@ -68,7 +76,7 @@ def _bending_ok(design, k, y, cases, mask):
 
 
 def _shear_ok(design, y, cases, mask):
-    return all(web_shear_stress(y[mask], c["shear"][mask], c["torque"][mask], design).max() <= TAU_ALLOW
+    return all(web_shear_stress(y[mask], c["shear"][mask], case_torque(design, y[mask], c), design).max() <= TAU_ALLOW
                for c in cases)
 
 
@@ -102,12 +110,15 @@ def size(design, y, cases, constant_spars=True):
                 d = replace(d, **{f: tuple(max(used) if v > 0 else 0 for v in values)})
         d = _size_steps(replace(design, t_front=d.t_front, t_mid=d.t_mid, t_rear=d.t_rear), y, cases,
                         webs_free=False)
+    # the re-sized skins move the centroid and so the torque a little: check the webs again on the whole wing
+    if not _shear_ok(d, y, cases, np.ones(len(y), dtype=bool)):
+        raise RuntimeError(f"{d.name}: spar webs fail in shear after the final skin sizing")
     return d
 
 
 def _size_steps(design, y, cases, webs_free):
     d = design
-    for k, mask in enumerate(_step_masks(design, y)):
+    for k, mask in reversed(list(enumerate(_step_masks(design, y)))):
         base = {f: getattr(design, f)[k] for f in ("t_top", "t_bot", "a_stringer", "t_front", "t_mid", "t_rear")}
 
         def bending(s):
@@ -141,13 +152,14 @@ def check(design, y, cases):
     ixx, j = dfl.section_profiles(y, design)
     u = {"deflection": 0.0, "twist": 0.0, "bending": 0.0, "shear": 0.0}
     for c in cases:
-        v, theta = dfl.deflection(y, c["moment"], c["torque"], ixx, j)
+        torque = case_torque(design, y, c)
+        v, theta = dfl.deflection(y, c["moment"], torque, ixx, j)
         v_max, twist_max, _ = dfl.check_limits(v, theta)
         t, cmp = dfl.bending_stress(y, c["moment"], design)
         u["deflection"] = max(u["deflection"], v_max / dfl.max_deflection)
         u["twist"] = max(u["twist"], twist_max / dfl.max_twist)
         u["bending"] = max(u["bending"], max(t.max(), -cmp.min()) / SIGMA_ALLOW)
-        u["shear"] = max(u["shear"], web_shear_stress(y, c["shear"], c["torque"], design).max() / TAU_ALLOW)
+        u["shear"] = max(u["shear"], web_shear_stress(y, c["shear"], torque, design).max() / TAU_ALLOW)
     return u
 
 
