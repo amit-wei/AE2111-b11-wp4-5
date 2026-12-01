@@ -1,1 +1,209 @@
-print("hello im fishing")
+"""
+WP5.1 - Buckling analysis of the wing box (AE2111-I)
+For every bay (between two ribs) and every failure mode, compute
+
+    MoS = failure stress / applied stress     (applied stress includes the safety factor)
+
+Modes: web shear buckling, skin buckling, stringer column buckling, compressive strength.
+All units SI (m, Pa, N, Nm). y = spanwise coordinate, root at y = 0.
+
+Integration points with WP4 (replace the toy versions at the bottom):
+    section(y) -> Section   geometry + I_xx at span station y
+    V(y), M(y), T(y)        internal loads of ONE load case (positive OR negative n)
+"""
+from dataclasses import dataclass
+import numpy as np
+import matplotlib.pyplot as plt
+import wingbox_common as wbc 
+
+
+# ----------------------------------------------------------------------------
+# Material: AL2024-T81 (check these against the values you use in WP4)
+# ----------------------------------------------------------------------------
+E = 72.4e9          # Young's modulus [Pa]
+NU = 0.33           # Poisson's ratio [-]
+SIGMA_Y = 450e6     # compressive yield strength [Pa]  (verify against your source)
+SF = 1.5            # factor of safety on limit loads (CS25.303) -> applied stress is ultimate
+
+
+# ----------------------------------------------------------------------------
+# Data containers
+# ----------------------------------------------------------------------------
+@dataclass
+class Stringer:
+    A: float        # cross-sectional area [m^2]
+    I: float        # 2nd moment of area about its own centroid, axis parallel to skin [m^4]
+
+
+@dataclass
+class Section:
+    """Everything the buckling checks need at one span station y."""
+    h_f: float      # front spar height [m]
+    h_r: float      # rear spar height [m]
+    w: float        # chordwise distance between spars [m]
+    t_f: float      # front spar web thickness [m]
+    t_r: float      # rear spar web thickness [m]
+    t_top: float    # top skin thickness [m]
+    t_bot: float    # bottom skin thickness [m]
+    n_top: int      # number of stringers on top skin
+    n_bot: int      # number of stringers on bottom skin
+    stringer: Stringer
+    I_xx: float     # wing box 2nd moment of area about the centroidal horizontal axis [m^4]
+    z_top: float    # distance centroid -> outer top surface [m]    (positive number)
+    z_bot: float    # distance centroid -> outer bottom surface [m] (positive number)
+
+
+def L_stringer(w_flange, h_leg, t):
+    """Area and I of an L stringer about its own centroid, axis parallel to the skin.
+    Flange (width w_flange) lies on the skin, leg (height h_leg) points away from it.
+    Both have thickness t; the leg is shortened by t so the corner is not counted twice."""
+    A_fl, z_fl = w_flange * t, t / 2                      # flange area and its centroid height
+    A_lg, z_lg = t * (h_leg - t), t + (h_leg - t) / 2     # leg area and its centroid height
+    A = A_fl + A_lg
+    z_c = (A_fl * z_fl + A_lg * z_lg) / A                 # centroid height of the L
+    I = (w_flange * t**3 / 12 + A_fl * (z_fl - z_c)**2    # own I + Steiner term, flange
+         + t * (h_leg - t)**3 / 12 + A_lg * (z_lg - z_c)**2)  # same for the leg
+    return Stringer(A=A, I=I)
+
+
+# ----------------------------------------------------------------------------
+# Buckling coefficients (analytical stand-ins for Bruhn graphs, Figs. 16 and 17)
+# ----------------------------------------------------------------------------
+def k_shear(a, b, edges="hinged"):
+    """Shear buckling coefficient k_s (Fig. 16). Curve fits of the standard Bruhn data."""
+    ar = max(a, b) / min(a, b)                  # aspect ratio, always >= 1
+    if edges == "hinged":
+        return 5.35 + 4.0 / ar**2               # simply supported edges
+    return 8.98 + 5.6 / ar**2                   # clamped edges
+
+
+def k_comp(a, b):
+    """Compression buckling coefficient k_c, all edges simply supported (Fig. 17, curve C).
+    Exact: k = (m*b/a + a/(m*b))^2, minimised over the number of half-waves m."""
+    ar = a / b
+    m = np.arange(1, 60)
+    return np.min((m / ar + ar / m)**2)         # min over m -> the actual buckling mode
+
+
+def plate_cr(k, t, b):
+    """Critical stress of a plate: pi^2 k E / (12 (1 - nu^2)) * (t/b)^2.
+    Same formula for shear (tau_cr) and compression (sigma_cr); only k differs."""
+    return np.pi**2 * k * E / (12 * (1 - NU**2)) * (t / b)**2
+
+
+def mos(failure, applied):
+    """Margin of safety = failure stress / applied stress (inf if nothing is applied)."""
+    return np.inf if applied < 1e-6 else failure / applied
+
+
+# ----------------------------------------------------------------------------
+# MoS of all four modes at one station y inside a bay of length a
+# ----------------------------------------------------------------------------
+def station_mos(y, a, sec, V, M, T, comp_side, K=1.0, k_v=1.5, web_edges="hinged"):
+    """a         bay length = rib spacing [m]
+       comp_side 'top' (positive n) or 'bottom' (negative n): the skin that is in compression
+       K         column end-fixity factor (1 = pinned-pinned, conservative)
+       k_v       peak-to-average shear factor in the webs (engineering judgement)"""
+    top = comp_side == "top"
+    z_c = sec.z_top if top else sec.z_bot             # fibre distance of the compressed skin
+    t_sk = sec.t_top if top else sec.t_bot
+    n_str = sec.n_top if top else sec.n_bot
+
+    # --- applied stresses (loads in abs; comp_side already tells which skin is compressed)
+    sigma = SF * abs(M(y)) * z_c / sec.I_xx           # bending stress: sigma = M z / I
+    A_m = sec.w * (sec.h_f + sec.h_r) / 2             # enclosed area of the trapezoid box
+    q_T = SF * abs(T(y)) / (2 * A_m)                  # torsional shear flow: q = T / (2 A_m)
+    tau_avg = SF * abs(V(y)) / (sec.h_f * sec.t_f + sec.h_r * sec.t_r)  # V carried by webs only
+
+    # --- 1) web shear buckling (check front and rear spar, take the worst)
+    mos_web = []
+    for h, t in ((sec.h_f, sec.t_f), (sec.h_r, sec.t_r)):
+        tau_cr = plate_cr(k_shear(a, h, web_edges), t, h)   # short side b = spar height
+        tau_app = k_v * tau_avg + q_T / t                   # shear flow + torsion, added (conservative)
+        mos_web.append(mos(tau_cr, tau_app))
+
+    # --- 2) skin buckling (panel between stringers)
+    b_skin = sec.w / (n_str + 1)                      # n stringers split the width into n+1 panels
+    sigma_cr_skin = plate_cr(k_comp(a, b_skin), t_sk, b_skin)
+
+    # --- 3) stringer column buckling (length = rib spacing)
+    st = sec.stringer
+    sigma_cr_col = K * np.pi**2 * E * st.I / (a**2 * st.A)
+
+    # --- 4) compressive strength (material limit)
+    return {
+        "web shear buckling": min(mos_web),
+        "skin buckling": mos(sigma_cr_skin, sigma),
+        "column buckling": mos(sigma_cr_col, sigma),
+        "compressive strength": mos(SIGMA_Y, sigma),
+    }
+
+
+# ----------------------------------------------------------------------------
+# Loop over bays; in each bay take the minimum MoS of several sample stations
+# ----------------------------------------------------------------------------
+def analyse(rib_y, section, V, M, T, comp_side, n_samples=15, **kw):
+    """rib_y: rib positions incl. root and tip, e.g. np.linspace(0, b/2, 15).
+    Loads and geometry change along the bay, so we sample it and keep the worst case."""
+    rib_y = np.asarray(rib_y)
+    y_mid, out = [], {}
+    for y0, y1 in zip(rib_y[:-1], rib_y[1:]):
+        a = y1 - y0                                           # bay length
+        worst = None
+        for y in np.linspace(y0, y1, n_samples):
+            res = station_mos(y, a, section(y), V, M, T, comp_side, **kw)
+            worst = res if worst is None else {k: min(worst[k], res[k]) for k in res}
+        y_mid.append((y0 + y1) / 2)
+        for k, v in worst.items():
+            out.setdefault(k, []).append(v)
+    return np.array(y_mid), {k: np.array(v) for k, v in out.items()}
+
+
+def plot_mos(y_mid, results, title="", fname=None):
+    fig, ax = plt.subplots(figsize=(8, 4.5))
+    for k, v in results.items():
+        ax.plot(y_mid, v, "o-", label=k)                      # one curve per failure mode
+    ax.axhline(1, color="k", ls="--", lw=1, label="MoS = 1 (failure)")
+    ax.set_xlabel("spanwise position y [m]")
+    ax.set_ylabel("margin of safety [-]")
+    ax.set_ylim(0, 5)                                         # clip the huge values near the tip
+    ax.set_title(title)
+    ax.grid(alpha=0.3)
+    ax.legend()
+    fig.tight_layout()
+    if fname:
+        fig.savefig(fname, dpi=150)
+    return fig
+
+
+wbc.shear_diagram(V, W, T, n, h, y) #velocity, type of weight as string, Thrust N, 
+#load factor, altitude, spanwise position; output of shear value, integer if y is integer, range if y is range
+
+
+# ----------------------------------------------------------------------------
+# TOY INPUTS - replace with your WP4 section(), V(), M(), T()
+# ----------------------------------------------------------------------------
+if __name__ == "__main__":
+    L = 28.0                                                  # semi-span [m]
+    st = L_stringer(w_flange=0.04, h_leg=0.05, t=0.004)       # L stringer 40 x 50 x 4 mm
+
+    def toy_section(y):
+        s = 1 - 0.65 * y / L                                  # linear taper factor
+        h_f, h_r, w = 1.5 * s, 1.2 * s, 3.2 * s
+        t_sk, t_sp = 0.016 * s, 0.014 * s
+        n = max(int(round(22 * s)), 4)
+        h = (h_f + h_r) / 2                                   # average height (simplified I_xx)
+        I = (2 * t_sk * w * (h / 2)**2 + 2 * t_sp * h**3 / 12
+             + 2 * n * st.A * (h / 2)**2)                     # skins + spars + stringers (Steiner)
+        return Section(h_f, h_r, w, t_sp, t_sp, t_sk, t_sk, n, n, st, I, h / 2, h / 2)
+
+    q0 = 2.6e5                                                # triangular lift peak [N/m]
+    V = lambda y: q0 * (L - y)**2 / (2 * L)                   # shear   = integral of load
+    M = lambda y: q0 * (L - y)**3 / (6 * L)                   # moment  = integral of shear
+    T = lambda y: 0.05 * M(y)                                 # placeholder torque
+
+    ribs = np.linspace(0, L, 15)                              # 14 bays of 2 m
+    y_mid, res = analyse(ribs, toy_section, V, M, T, comp_side="top")
+    for k, v in res.items():
+        print(f"{k:22s} min MoS = {v.min():.2f}")
+    plot_mos(y_mid, res, "Toy wing, positive n", fname="mos_toy.png")
