@@ -24,7 +24,7 @@ If you manage your own virtual environment, install `numpy`, `scipy`, `pandas` a
 
 `run_loading_cases()` in `main.py` also returns the shear, moment and torque arrays of every case, on 1001 spanwise
 positions from 0 to `b/2`. The loads can be computed directly with `shear_moment(V, W, T, n, h, y)` and
-`torque_diagram(V, W, T, n, h, y)` in `wingbox_common.py`: `V` in m/s EAS, `W` one of `"MTOW"`, `"ZFW"` or `"OEW"`,
+`torque_diagram(V, W, T, n, h, y, design)` in `wingbox_common.py`: `V` in m/s EAS, `W` one of `"MTOW"`, `"ZFW"` or `"OEW"`,
 thrust `T` in N, load factor `n`, altitude `h` in m and spanwise positions `y` in m.
 
 ## Files
@@ -57,9 +57,13 @@ Change shared values in `geometry.py`, not inside the other scripts.
 - Torque and twist are positive **nose-up**. Deflection and twist are integrated from a clamped root
   (`v = v' = theta = 0` at `y = 0`). The limits are checked on the largest value anywhere along the span:
   deflection 15% of the total span, twist ±10°.
-- The torque code uses engine arms relative to the box centroid: `en_x_cg + c_x` (x positive aft, from the engine CG)
-  and `en_z_T + c_z` (z positive up; `en_z_T` is measured from the lower surface). Both are negative (engine ahead
-  of and below the centroid). `c_x` and `c_z` store the negative of the centroid position.
+- Torque is taken about the shear centre, assumed at the centroid of the wing box cross-section (reader WP4.1). The
+  centroid `x_c`, `z_c` comes from `stiffness.section_properties` and depends on the design. The distributed torque is
+  the XFLR5 quarter-chord moment plus the normal force times the distance from the quarter chord back to `x_c`. The
+  engine arms (`wingbox_common.engine_arms`) run from the same centroid at the engine station to the engine CG
+  (`en_x_cg`, positive aft of the local leading edge) and to the thrust line (`en_z_T`, positive up from the lowest
+  point of the airfoil). Both are negative (engine ahead of and below the centroid). `torque_diagram` uses
+  `stiffness.DEFAULT` when no design is given.
 - The 1.5 safety factor (`geo.sf`) is applied **only to the final stresses**: margin = failure stress / (1.5 × applied
   stress). Loads, shear, moment, torque, deflection and twist are limit values, so do not apply the factor to loads or
   to `n`. Stresses are linear in the loads, so this gives the same stresses as factoring the loads.
@@ -97,9 +101,8 @@ The V-n diagrams do not use the correction.
 
 Results are **not final**:
 
-- Torque has no shear-centre arm for lift or wing weight, the engine arms are approximate, and there is no sweep
-  correction for thrust. With the quarter-chord CM the lift arm is about as large as the aerodynamic moment, so
-  twist is not final.
+- Torque has no arm for wing or fuel weight (as if both act at the shear centre, as their chordwise position is not
+  defined), and there is no sweep correction for thrust, so twist is not final.
 - The wing box design in `stiffness.py` is a placeholder (two spars only), with its own planform values; it does
   not read `geometry.py` yet.
 - There is no stress calculation yet, so the safety factor is not used by any script.

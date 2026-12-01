@@ -55,14 +55,9 @@ en_x_cg = -2.828 # engine cg chordwise position rel. to local LE (m), positive a
 en_z_T = -1.05 # thrust line vertical position rel. to wing lower surface (m), positive up (negative = below it)
 
 # Wing structure (manual)
-chord_engine=2.9695 #m, chord at engine location
-thickness_engine=0.3563 #m, thickness at engine location
 
 sp_front_pos = 0.15 # front spar position as x/c
 sp_rear_pos = 0.6 # rear spar position as x/c
-
-c_x = -((sp_front_pos+(sp_rear_pos-sp_front_pos)/2)*chord_engine) # minus the box centroid x behind LE (so en_x_cg + c_x is engine x rel. to centroid) # 0.15 chord + approx half wingbox at engine location 
-c_z = -thickness_engine/2 # minus the box centroid height above lower surface (so en_z_T + c_z is thrust z rel. to centroid) - approx half the thickness of the wing at engine location
 
 # AL2024-T81 Material Properties (manual)
 

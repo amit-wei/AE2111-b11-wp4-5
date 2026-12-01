@@ -46,6 +46,14 @@ class Helpers(unittest.TestCase):
         self.assertAlmostEqual(dfl.box_mass(d, 2001), geo.al_rho * np.trapezoid(area, y))
         self.assertGreater(dfl.box_mass(d), 0)
 
+    def test_chordwise_centroid_follows_the_material(self):
+        d = designs.STRINGER
+        c = stiffness.chord(0.0)
+        x_c = stiffness.section_properties(0.0, d)["x_c"]
+        self.assertTrue(d.x_front * c < x_c < d.x_rear * c)
+        heavy_front = replace(d, t_front=tuple(3 * t for t in d.t_front))
+        self.assertLess(stiffness.section_properties(0.0, heavy_front)["x_c"], x_c)
+
     def test_upward_lift_compresses_the_top_skin(self):
         y = np.array([0.0, 2.0])
         moment = np.array([-1e6, -5e5])  # upward lift gives a negative moment

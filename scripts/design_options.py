@@ -34,7 +34,8 @@ def slug(design):
 
 
 def load_cases(y):
-    """Shear, moment and torque of every loading case on y (they do not depend on the wing box design)."""
+    """Shear and moment of every loading case on y, and the flight condition for the torque, which depends on the
+    wing box design."""
     cases = pd.read_csv(main.CASE_FILE, sep="\t", dtype={"Speed": str})
     out = []
     for case in cases.itertuples(index=False):
@@ -43,10 +44,10 @@ def load_cases(y):
         thrust = float(case.Thrust_kN) * 1000
         speed = main.loading_speed(case.Speed, case.Weight, altitude)
         shear, moment = wbx.shear_moment(speed, case.Weight, thrust, n, altitude, y)
-        torque = wbx.torque_diagram(speed, case.Weight, thrust, n, altitude, y)
         details = (f"{case.Speed}: {speed:.2f} m/s EAS | {case.Weight} | n={n:+.1f} | h={altitude:.0f} m\n"
                    f"Thrust={thrust / 1000:.2f} kN | Fuel tanks={case.Fuel_Tanks}")
-        out.append({"id": int(case.Case_ID), "details": details, "shear": shear, "moment": moment, "torque": torque})
+        out.append({"id": int(case.Case_ID), "details": details, "shear": shear, "moment": moment,
+                    "flight": (speed, case.Weight, thrust, n, altitude)})
     return out
 
 
@@ -59,10 +60,11 @@ def analyse(design, y, cases, plots=True):
 
     results = []
     for case in cases:
-        v, theta = dfl.deflection(y, case["moment"], case["torque"], ixx, j)
+        torque = wbx.torque_diagram(*case["flight"], y, design)
+        v, theta = dfl.deflection(y, case["moment"], torque, ixx, j)
         v_max, twist_max, ok = dfl.check_limits(v, theta)
         tension, compression = dfl.bending_stress(y, case["moment"], design)
-        tau = sizing.web_shear_stress(y, case["shear"], case["torque"], design)
+        tau = sizing.web_shear_stress(y, case["shear"], torque, design)
         results.append({"id": case["id"], "v": v, "theta": theta, "v_max": v_max, "twist_max": twist_max,
                         "ok": ok, "sig_t": tension.max(), "sig_c": compression.min(), "tau": tau.max()})
         if plots:

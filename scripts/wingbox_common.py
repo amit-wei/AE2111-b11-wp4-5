@@ -5,6 +5,7 @@ import scipy.optimize
 from scipy.interpolate import interp1d
 import geometry as geo
 import aero_data
+import stiffness
 from vn_diagram import rho0
 import matplotlib.pyplot as plt
 
@@ -152,28 +153,41 @@ def moment_diagram(V, W, T, n, h, y):
     return shear_moment(V, W, T, n, h, y)[1]
 
 # Torque sign convention: positive is nose-up. T(y) = applied nose-up moment outboard of y.
-# geo.en_x_cg is positive aft, geo.en_z_T is positive upward.
+# Torque is taken about the shear centre, assumed at the centroid of the wing box cross-section (reader WP4.1),
+# so it depends on the wing box design. geo.en_x_cg is positive aft, geo.en_z_T is positive upward.
 
-def torque_diagram(V, W, T, n, h, y):
+def lift_arm(y, design=stiffness.DEFAULT):
+    """Distance (m) of the box centroid aft of the quarter chord at the positions y."""
+    return np.array([stiffness.section_properties(yi, design)["x_c"] for yi in y]) - 0.25 * geo.chord(y)
+
+def engine_arms(design=stiffness.DEFAULT):
+    """x (positive aft) of the engine cg and z (positive up) of the thrust line from the box centroid (m)."""
+    centroid = stiffness.section_properties(geo.en_y, design)
+    lower_surface = np.min(stiffness.z_lo) * geo.chord(geo.en_y)  # lowest point of the airfoil, from the chord line
+    return geo.en_x_cg - centroid["x_c"], lower_surface + geo.en_z_T - centroid["z_c"]
+
+def torque_diagram(V, W, T, n, h, y, design=stiffness.DEFAULT):
 
     # find angle of attack for given flight condition
     ang = find_ang(V, W, n, h)
 
-    # distributed aerodynamic pitching moment (positive Cm is nose-up)
-    m_dist = moment_dist(ang, h, V)
+    # distributed torque: aerodynamic pitching moment about the quarter chord (positive Cm is nose-up)
+    # plus the normal force at the quarter chord, ahead of the shear centre (an upward force is nose-up)
+    y_fine = np.linspace(y_data[0], y_data[-1], 5001)  # fine, as the centroid jumps between design steps
+    m_dist = (np.interp(y_fine, y_data, moment_dist(ang, h, V))
+              + np.interp(y_fine, y_data, aero_dist(ang, h, V)) * lift_arm(y_fine, design))
 
     # integrate from the tip (integrating towards decreasing y flips the sign)
-    aero_flipped = -scipy.integrate.cumulative_trapezoid(m_dist[::-1], y_data[::-1], initial=0)
-    aero_interp = interp1d(y_data, aero_flipped[::-1], kind='linear', bounds_error=False, fill_value="extrapolate")
+    aero_flipped = -scipy.integrate.cumulative_trapezoid(m_dist[::-1], y_fine[::-1], initial=0)
+    aero_interp = interp1d(y_fine, aero_flipped[::-1], kind='linear', bounds_error=False, fill_value="extrapolate")
+
+    arm_x, arm_z = engine_arms(design)
 
     # engine weight acts downward: nose-up if its cg is aft, nose-down if forward
-    weight_moment = n * geo.en_mass * geo.g * (geo.en_x_cg+geo.c_x)
-
-
-    #fix moment arms: add vertical centroid loc and loc to leading edge
+    weight_moment = n * geo.en_mass * geo.g * arm_x
 
     # thrust acts forward: nose-up if its line is below, nose-down if above
-    thrust_moment = -T * (geo.en_z_T+geo.c_z)
+    thrust_moment = -T * arm_z
 
     # engine moment applies inboard of the engine, added at y so the step stays sharp
     inboard = np.less_equal(y, geo.en_y)
