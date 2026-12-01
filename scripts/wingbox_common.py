@@ -193,21 +193,21 @@ def torque_diagram(V, W, T, n, h, y):
 
     return aero_interp(y) + (weight_moment + thrust_moment) * inboard
 
-# test load case
-n = 1.5
-V = 100
-weight = 'OEW'
-thrust = geo.en_T
-h = 100
+# # test load case
+# n = 1.5
+# V = 100
+# weight = 'OEW'
+# thrust = geo.en_T
+# h = 100
 
-# test: does it look good?
-y_list = np.linspace(0, geo.b/2, 100)
-plt.plot(y_list, shear_diagram(V, weight, thrust, n, h, y_list))
-plt.show()
-plt.plot(y_list, moment_diagram(V, weight, thrust, n, h, y_list))
-plt.show()
-plt.plot(y_list, torque_diagram(V, weight, thrust, n, h, y_list))
-plt.show()
+# # test: does it look good?
+# y_list = np.linspace(0, geo.b/2, 100)
+# plt.plot(y_list, shear_diagram(V, weight, thrust, n, h, y_list))
+# plt.show()
+# plt.plot(y_list, moment_diagram(V, weight, thrust, n, h, y_list))
+# plt.show()
+# plt.plot(y_list, torque_diagram(V, weight, thrust, n, h, y_list))
+# plt.show()
 
 # # test: is it 0 at the wingtips?
 # y = geo.b/2
