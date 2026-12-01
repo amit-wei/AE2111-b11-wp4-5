@@ -5,6 +5,7 @@ largest bending stresses, and saves the I/J and deflection/twist plots in stiffn
 It also saves comparison plots of all options in stiffness_plots/comparison/ and a summary table
 design_options_summary.csv next to this script.
 
+The stresses are only a preview of WP5 (no buckling yet); see sizing.py for how the options were sized.
 The bending stress is sigma = M z / I at the skin corners, at limit load. The stress check of the reader is
 margin = failure stress / (1.5 x applied stress), so the applied limit stress may be at most
 sigma_yield / 1.5 = 300 MPa before buckling (WP5) is even considered.
@@ -20,6 +21,7 @@ import deflection as dfl
 import designs
 import geometry as geo
 import main
+import sizing
 import wingbox_common as wbx
 
 OUT_DIR = geo.ROOT_DIR / "stiffness_plots"
@@ -40,11 +42,11 @@ def load_cases(y):
         n = float(case.Load_Factor_n)
         thrust = float(case.Thrust_kN) * 1000
         speed = main.loading_speed(case.Speed, case.Weight, altitude)
-        _, moment = wbx.shear_moment(speed, case.Weight, thrust, n, altitude, y)
+        shear, moment = wbx.shear_moment(speed, case.Weight, thrust, n, altitude, y)
         torque = wbx.torque_diagram(speed, case.Weight, thrust, n, altitude, y)
         details = (f"{case.Speed}: {speed:.2f} m/s EAS | {case.Weight} | n={n:+.1f} | h={altitude:.0f} m\n"
                    f"Thrust={thrust / 1000:.2f} kN | Fuel tanks={case.Fuel_Tanks}")
-        out.append({"id": int(case.Case_ID), "details": details, "moment": moment, "torque": torque})
+        out.append({"id": int(case.Case_ID), "details": details, "shear": shear, "moment": moment, "torque": torque})
     return out
 
 
@@ -60,8 +62,9 @@ def analyse(design, y, cases, plots=True):
         v, theta = dfl.deflection(y, case["moment"], case["torque"], ixx, j)
         v_max, twist_max, ok = dfl.check_limits(v, theta)
         tension, compression = dfl.bending_stress(y, case["moment"], design)
+        tau = sizing.web_shear_stress(y, case["shear"], case["torque"], design)
         results.append({"id": case["id"], "v": v, "theta": theta, "v_max": v_max, "twist_max": twist_max,
-                        "ok": ok, "sig_t": tension.max(), "sig_c": compression.min()})
+                        "ok": ok, "sig_t": tension.max(), "sig_c": compression.min(), "tau": tau.max()})
         if plots:
             dfl.plot_deflection(case["id"], f"Option {design.name}\n" + case["details"].split("\n")[0],
                                 y, v, theta, folder)
@@ -82,6 +85,8 @@ def analyse(design, y, cases, plots=True):
         "Max tension (limit) [MPa]": round(sig_t / 1e6, 1),
         "Max compression (limit) [MPa]": round(sig_c / 1e6, 1),
         "Yield margin 450/(1.5 sigma) [-]": round(geo.al_sig_y / (geo.sf * max(sig_t, -sig_c)), 2),
+        "Max spar web shear (limit) [MPa]": round(max(r["tau"] for r in results) / 1e6, 1),
+        "Shear margin 260/(1.5 tau) [-]": round(sizing.TAU_ALLOW / max(r["tau"] for r in results), 2),
         "Root I_xx [m^4]": float(f"{ixx[0]:.4g}"),
         "Root J [m^4]": float(f"{j[0]:.4g}"),
         "Meets stiffness limits": all(r["ok"] for r in results),
