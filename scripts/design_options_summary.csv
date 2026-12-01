@@ -1,4 +1,4 @@
 Option,"Box mass, one half wing [kg]",Max deflection [m],Deflection / limit [-],Deflection case,Max twist [deg],Twist / limit [-],Twist case,Max tension (limit) [MPa],Max compression (limit) [MPa],Yield margin 450/(1.5 sigma) [-],Max spar web shear (limit) [MPa],Shear margin 260/(1.5 tau) [-],Root I_xx [m^4],Root J [m^4],Meets stiffness limits
-A: Stringer-stiffened skin,514.2,1.205,0.347,5,2.571,0.257,4,295.6,-289.6,1.02,136.8,1.27,0.001039,0.001288,True
-"B: Thick skin, few stringers",491.3,1.25,0.36,5,1.684,0.168,4,299.0,-269.3,1.0,136.7,1.27,0.001048,0.002475,True
-C: Three-spar inboard (two-cell),505.6,1.218,0.351,5,2.24,0.224,4,295.7,-274.8,1.01,130.4,1.33,0.001037,0.001786,True
+A: Stringer-stiffened skin,503.5,1.215,0.35,5,2.653,0.265,4,299.7,-294.3,1.0,171.4,1.01,0.001032,0.001235,True
+"B: Thick skin, few stringers",490.2,1.232,0.355,5,1.734,0.173,4,295.5,-263.0,1.02,171.3,1.01,0.001059,0.002307,True
+C: Three-spar inboard (two-cell),492.9,1.23,0.355,5,2.354,0.235,4,298.5,-277.0,1.0,170.7,1.01,0.001028,0.001648,True
