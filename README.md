@@ -18,6 +18,7 @@ If you manage your own virtual environment, install `numpy`, `scipy`, `pandas` a
 |---|---|
 | `uv run python scripts/main.py` | Runs every loading case: prints the largest deflection and twist with a pass/fail against the limits, saves shear, moment and torque plots in `scripts/loading_cases/`, and I, J, deflection and twist plots in `scripts/stiffness_plots/` |
 | `uv run python scripts/design_options.py` | WP4.3: analyses the three design options in `designs.py` for every loading case; prints box mass, largest deflection and twist against the limits and the largest bending stress, saves I, J, deflection and twist plots per option in `scripts/stiffness_plots/<option>/`, comparison plots in `scripts/stiffness_plots/comparison/` and `scripts/design_options_summary.csv` |
+| `uv run python scripts/sizing.py` | Re-sizes the three design options to the least material that meets the requirements (about 45 s) and prints the thicknesses to copy into `designs.py` |
 | `uv run python scripts/vn_diagram.py` | Shows the six V-n diagrams one by one and saves them in `scripts/vn_diagrams/` |
 | `uv run python -m unittest discover tests -v` | Runs the tests |
 
@@ -35,6 +36,7 @@ thrust `T` in N, load factor `n`, altitude `h` in m and spanwise positions `y` i
 | `scripts/wingbox_common.py` | Aerodynamic and inertial loads; shear, moment and torque |
 | `scripts/stiffness.py` | Wing box cross-section: `WingBoxDesign` (all internal dimensions per spanwise step); I and J at a spanwise position (`section(y, design)`, the preliminary layout `DEFAULT` when no design is given); optional middle spar (two-cell torsion, reader appendix D.1), off when `t_mid` is 0 |
 | `scripts/designs.py` | The three WP4.3 design options (A stringer-stiffened skin, B thick skin with few stringers, C three spars inboard), each a `WingBoxDesign` with its design philosophy |
+| `scripts/sizing.py` | Sizing of the design options: allowables, minimum gauges, spar web shear stress, `size()` and `check()` |
 | `scripts/design_options.py` | Runs every loading case on each design option and compares them |
 | `scripts/deflection.py` | I and J along the span, deflection and twist from the moment and torque, limit checks and plots |
 | `scripts/vn_diagram.py` | ISA atmosphere and CS-25 manoeuvre envelope |

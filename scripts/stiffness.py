@@ -173,8 +173,10 @@ def section_properties(y, design=DEFAULT):
                   [2 * a1, 2 * a2, 0]]
         th = np.linalg.solve(matrix, [0, 0, 1])[2]
         j = 1 / th
+    box_area = 0.5 * (length[0] + length[len(xs) - 1]) * (x_rear - x_front) * c  # enclosed area of the whole box
     return {"ixx": ixx, "j": j, "area": area_total, "z_c": z_c,
-            "z_top": max(top_f, top_r), "z_bot": min(bot_f, bot_r)}
+            "z_top": max(top_f, top_r), "z_bot": min(bot_f, bot_r),
+            "spar_h": length[:len(xs)], "spar_t": ts, "box_area": box_area}
 
 
 # deflection and twist
