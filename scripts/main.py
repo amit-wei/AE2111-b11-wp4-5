@@ -2,21 +2,22 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from pathlib import Path
-
+import math
 import geometry as geo
-import stiffness2
+import deflection as dfl
 import vn_diagram as vn
 import wingbox_common as wbx
 
 
-CASE_FILE = Path(__file__).with_name("loading cases")
-OUTPUT_DIR = Path(__file__).parent
+LOADING_CASE_DIR = Path(__file__).parent / "loading_cases"
+CASE_FILE = LOADING_CASE_DIR / "loading_cases.txt"
 
 
-def loading_speed(speed_name, weight, altitude):
+def loading_speed(speed_name, weight, altitude):    # !! Equivalent airspeeds
     """Return the equivalent airspeed specified by a loading-case speed."""
     weight_mass = vn.weights[weight]
-    stall_speed = vn.stall_speed(weight_mass, vn.CLmax_clean)
+    rho = vn.isa(altitude)[2]
+    stall_speed = vn.stall_speed(weight_mass, vn.CLmax_clean, rho=vn.rho0)
 
     if speed_name == "V_{a, n=-1}":
         return vn.manoeuvre_speed(stall_speed, 1)
@@ -31,7 +32,7 @@ def loading_speed(speed_name, weight, altitude):
     raise ValueError(f"Unsupported loading-case speed: {speed_name}")
 
 
-def plot_diagrams(case_id, y, shear, moment, torque):
+def plot_diagrams(case_id, details, y, shear, moment, torque):
     """Save the shear, bending-moment, and torque diagrams for one case."""
     figure, axes = plt.subplots(3, 1, figsize=(8, 8), sharex=True)
     axes[0].plot(y, shear)
@@ -41,15 +42,22 @@ def plot_diagrams(case_id, y, shear, moment, torque):
     axes[2].plot(y, torque)
     axes[2].set_ylabel("Torque [N m]")
     axes[2].set_xlabel("Spanwise position [m]")
-    figure.suptitle(f"Loading case {case_id}")
-    figure.tight_layout()
-    figure.savefig(OUTPUT_DIR / f"loading_case_{case_id}_diagrams.png", dpi=200)
+    figure.suptitle(f"Loading case {case_id}\n{details}", fontsize=11)
+    figure.tight_layout(rect=(0, 0, 1, 0.91))
+    figure.savefig(LOADING_CASE_DIR / f"loading_case_{case_id}_diagrams.png", dpi=200)
     plt.close(figure)
 
 
 def run_loading_cases():
+    LOADING_CASE_DIR.mkdir(parents=True, exist_ok=True)
     cases = pd.read_csv(CASE_FILE, sep="\t", dtype={"Speed": str})
-    y, ixx, torsional_constant = stiffness2.profiles()
+    y = np.linspace(0, geo.b / 2, 1001)
+    ixx, j = dfl.section_profiles(y)
+    dfl.plot_section(y, ixx, j)
+
+    shear_list=[]
+    moment_list=[]
+    torque_list=[]
 
     for case in cases.itertuples(index=False):
         case_id = int(case.Case_ID)
@@ -57,6 +65,11 @@ def run_loading_cases():
         load_factor = float(case.Load_Factor_n)
         thrust = float(case.Thrust_kN) * 1000
         speed = loading_speed(case.Speed, case.Weight, altitude)
+        details = (
+            f"{case.Speed}: {speed:.2f} m/s EAS | {case.Weight} | "
+            f"n={load_factor:+.1f} | h={altitude:.0f} m\n"
+            f"Thrust={thrust / 1000:.2f} kN | Fuel tanks={case.Fuel_Tanks}"
+        )
 
         shear, moment = wbx.shear_moment(
             speed, case.Weight, thrust, load_factor, altitude, y
@@ -64,17 +77,22 @@ def run_loading_cases():
         torque = wbx.torque_diagram(
             speed, case.Weight, thrust, load_factor, altitude, y
         )
-        deflection, twist = stiffness2.deflection(
-            y, moment, torque, ixx, torsional_constant
-        )
+        v, theta = dfl.deflection(y, moment, torque, ixx, j)
+        v_max, twist_max, ok = dfl.check_limits(v, theta)
 
-        plot_diagrams(case_id, y, shear, moment, torque)
+        shear_list.append(shear)
+        moment_list.append(moment)
+        torque_list.append(torque)
+
+        plot_diagrams(case_id, details, y, shear, moment, torque)
+        dfl.plot_deflection(case_id, details, y, v, theta)
         print(
             f"Case {case_id}: V={speed:.2f} m/s, "
-            f"tip deflection={deflection[-1]:.4f} m, "
-            f"tip twist={twist[-1] * 180 / np.pi:.4f} deg"
+            f"max deflection={v_max:.4f} m (limit {dfl.max_deflection:.3f}), "
+            f"max twist={twist_max:.3f} deg (limit {dfl.max_twist:.0f}), "
+            f"{'OK' if ok else 'EXCEEDS LIMIT'}"
         )
-
+    return shear_list, moment_list, torque_list
 
 if __name__ == "__main__":
     run_loading_cases()

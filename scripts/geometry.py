@@ -6,8 +6,9 @@ ROOT_DIR = Path(__file__).resolve().parent
 # General
 
 g = 9.80665 # gravitational acceleration
-sf = 1.5 # safety factor
-af_path = ROOT_DIR.parent/"data"/"airfoil.dat" # path to airfoil data file
+sf = 1.5 # safety factor (CS 25.303): applied to the final stresses only, e.g. margin = failure stress / (sf * applied stress)
+           # loads, deflection and twist stay at limit values
+af_path = ROOT_DIR.parent/"data"/"airfoil.dat" # SC(2)-0712 coordinates, Selig format
 
 # Planform (manual)
 
@@ -17,7 +18,7 @@ ct = 1.234 # tip chord
 S = 59.4 # wing area
 Lam_le = 26.72 # leading edge sweep (degrees)
 Gam = 2.597 # dihedral (degrees)
-tc_af = 0.13 # t/c in the airfoil direction
+tc_af = 0.12 # t/c of the airfoil in af_path, as used in XFLR5
 twr = 0 # twist at root (degrees, nose-up positive)
 twt = 0 # twist at tip (degrees, nose-up positive)
 
@@ -25,7 +26,7 @@ twt = 0 # twist at tip (degrees, nose-up positive)
 
 lam = ct / cr # taper ratio
 A = b**2 / S # aspect ratio
-tc_fe = tc_af * np.cos(np.radians(Lam_le)) # t/c in free stream
+tc_fe = tc_af # t/c in free stream: XFLR5 applies the airfoil to streamwise sections, so no sweep correction
 
 def chord(y): # find a chord at specific spanwise point y (y = +-b/2 is at tips)
     return cr - 2 * (cr-ct)/b * np.abs(y)
@@ -50,13 +51,18 @@ en_n = 1 # number of engines per wing
 en_y = 4.046 # engine spanwise position from centreline (m)
 en_mass = 1950.447+884.5 # mass of one engine (kg) +mass of nacelle (kg)
 en_T = 146790 # thrust of one engine (N)
-en_x_cg = -2.828 # engine cg chordwise position rel. to local LE (m), positive = behind LE
-en_z_T = -1.05 # thrust line vertical position relative to chord line (m), positive = above
+en_x_cg = -2.828 # engine cg chordwise position rel. to local LE (m), positive aft (negative = ahead of LE)
+en_z_T = -1.05 # thrust line vertical position rel. to wing lower surface (m), positive up (negative = below it)
 
 # Wing structure (manual)
+chord_engine=2.9695 #m, chord at engine location
+thickness_engine=0.3563 #m, thickness at engine location
 
 sp_front_pos = 0.15 # front spar position as x/c
 sp_rear_pos = 0.6 # rear spar position as x/c
+
+c_x = -((sp_front_pos+(sp_rear_pos-sp_front_pos)/2)*chord_engine) # minus the box centroid x behind LE (so en_x_cg + c_x is engine x rel. to centroid) # 0.15 chord + approx half wingbox at engine location 
+c_z = -thickness_engine/2 # minus the box centroid height above lower surface (so en_z_T + c_z is thrust z rel. to centroid) - approx half the thickness of the wing at engine location
 
 # AL2024-T81 Material Properties (manual)
 

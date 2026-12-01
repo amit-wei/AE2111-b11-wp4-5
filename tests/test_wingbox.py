@@ -12,9 +12,11 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-import geometry as geo
+import deflection as dfl
 import main
-import stiffness2
+import stiffness
+import geometry as geo
+import vn_diagram as vn
 import wingbox_common as wbx
 
 
@@ -45,14 +47,15 @@ class LoadCases(unittest.TestCase):
                 self.assertAlmostEqual(moment[0], expected, delta=1e-4 * abs(expected) + 5)
 
     def test_lift_matches_required(self):
+        # integrate the half wing from the centreline on a separate grid, not with the solver's integral
+        y = np.linspace(0, wbx.y_data[-1], 100001)
         for case_id, (V, weight, _, n, h) in load_cases():
             if V == 0:
                 continue
             with self.subTest(case=case_id):
                 ang = wbx.find_ang(V, weight, n, h)
-                lift = 2 * np.trapezoid(wbx.aero_dist(ang, h, V), wbx.y_data)
-                mass = geo.w_mtow if weight == "MTOW" else geo.w_zfw
-                required = n * mass * geo.g
+                lift = 2 * np.trapezoid(np.interp(y, wbx.y_data, wbx.aero_dist(ang, h, V)), y)
+                required = n * vn.weights[weight] * geo.g
                 self.assertAlmostEqual(lift, required, delta=1e-6 * abs(required))
 
 
@@ -79,7 +82,7 @@ class HandCalculations(unittest.TestCase):
         L, w, T, I, J = 10.0, 5000.0, 2000.0, 1e-4, 2e-4
         y = np.linspace(0, L, 5001)
         moment = -w * (L - y) ** 2 / 2  # negative for upward load
-        v, theta = stiffness2.deflection(y, moment, np.full_like(y, T), I, J)
+        v, theta = dfl.deflection(y, moment, np.full_like(y, T), I, J)
         self.assertAlmostEqual(v[-1] / (w * L ** 4 / (8 * geo.al_E * I)), 1, places=6)
         self.assertAlmostEqual(theta[-1] / (T * L / (geo.al_G * J)), 1, places=9)
 
@@ -90,12 +93,23 @@ class HandCalculations(unittest.TestCase):
              mock.patch.object(wbx, "inert_dist", return_value=np.zeros_like(wbx.y_data)), \
              mock.patch.object(geo, "en_mass", 0.0):
             moment = wbx.moment_diagram(*args, y)
-        v, _ = stiffness2.deflection(y, moment, np.zeros_like(y), 1e-4, 1e-4)
+        v, _ = dfl.deflection(y, moment, np.zeros_like(y), 1e-4, 1e-4)
         self.assertGreater(v[-1], 0)
 
-    def test_altitude_does_not_change_loads_at_same_eas(self):
-        np.testing.assert_allclose(wbx.aero_dist(5, 0.0, 120.0), wbx.aero_dist(5, 10668.0, 120.0))
-        np.testing.assert_allclose(wbx.moment_dist(5, 0.0, 120.0), wbx.moment_dist(5, 10668.0, 120.0))
+    def test_altitude_changes_loads_only_through_mach_at_same_eas(self):
+        # same EAS means same dynamic pressure, so only the Prandtl-Glauert factor differs
+        V, high = 120.0, 10668.0
+        factors = []
+        for h in (0.0, high):
+            _, _, rho, a = vn.isa(h)
+            M = V * np.sqrt(vn.rho0 / rho) / a
+            factors.append(1 / np.sqrt(1 - M**2))
+        ratio = factors[1] / factors[0]
+        self.assertGreater(ratio, 1.05)
+
+        np.testing.assert_allclose(wbx.moment_dist(5, high, V), ratio * wbx.moment_dist(5, 0.0, V))
+        # at zero angle the normal force is lift only (drag, which scales differently, drops out)
+        np.testing.assert_allclose(wbx.aero_dist(0, high, V), ratio * wbx.aero_dist(0, 0.0, V))
 
 
 class Coefficients(unittest.TestCase):
@@ -118,6 +132,15 @@ class Coefficients(unittest.TestCase):
             self.assertGreaterEqual(wbx.drag_coeff_dist(ang).min(), 0)
 
 
+class Airfoil(unittest.TestCase):
+    def test_thickness_matches_geometry(self):
+        x = np.linspace(0, 1, 2001)
+        thickness = (np.interp(x, stiffness.x_up, stiffness.z_up)
+                     - np.interp(x, stiffness.x_lo, stiffness.z_lo))
+        self.assertAlmostEqual(thickness.max(), geo.tc_af, delta=5e-4)
+        self.assertGreaterEqual(thickness.min(), 0)
+
+
 class TorqueSigns(unittest.TestCase):
     """Positive torque is nose-up."""
 
@@ -130,20 +153,48 @@ class TorqueSigns(unittest.TestCase):
     def test_engine_is_below_and_ahead(self):
         self.assertLess(geo.en_z_T, 0)
         self.assertLess(geo.en_x_cg, 0)
+        self.assertLess(geo.en_x_cg + geo.c_x, 0)
+        self.assertLess(geo.en_z_T + geo.c_z, 0)
 
     def test_thrust_below_wing_is_nose_up(self):
         torque, _ = self.root_and_outboard(thrust=1000.0)
-        np.testing.assert_allclose(torque, [-geo.en_z_T * 1000.0, 0], atol=1e-9)
+        np.testing.assert_allclose(torque, [-(geo.en_z_T + geo.c_z) * 1000.0, 0], atol=1e-9)
         self.assertGreater(torque[0], 0)
 
     def test_engine_weight_ahead_of_wing_is_nose_down(self):
         torque, _ = self.root_and_outboard(n=1.0)
-        np.testing.assert_allclose(torque, [geo.en_mass * geo.g * geo.en_x_cg, 0], atol=1e-9)
+        np.testing.assert_allclose(torque, [geo.en_mass * geo.g * (geo.en_x_cg + geo.c_x), 0], atol=1e-9)
         self.assertLess(torque[0], 0)
 
     def test_positive_pitching_moment_is_nose_up(self):
         torque, y = self.root_and_outboard(cm_moment=100.0)
         np.testing.assert_allclose(torque, 100.0 * (wbx.y_data[-1] - y), rtol=1e-9)
+
+    def test_engine_weight_torque_does_not_depend_on_angle(self):
+        # n * m * g normal to the chord at any angle of attack
+        y = np.array([0.0])
+        with mock.patch.object(wbx, "find_ang", return_value=15.0), \
+             mock.patch.object(wbx, "moment_dist", return_value=np.zeros_like(wbx.y_data)):
+            torque = wbx.torque_diagram(100.0, "ZFW", 0.0, 2.5, 0.0, y)
+        self.assertAlmostEqual(torque[0], 2.5 * geo.en_mass * geo.g * (geo.en_x_cg + geo.c_x), places=6)
+
+
+class ForceBalance(unittest.TestCase):
+    def test_root_shear_balances_lift_and_wing_mass(self):
+        # root shear of one wing = its normal force - n g (wing structure + engine), at the solved angle.
+        # ZFW cases only: they carry no fuel, so the coarse fuel sampling does not enter.
+        y = np.linspace(0, wbx.y_data[-1], 200001)
+        wing_mass = np.trapezoid(geo.wing_mass_dist(y), y)
+        for case_id, (V, weight, T, n, h) in load_cases():
+            if weight != "ZFW" or V == 0:
+                continue
+            with self.subTest(case=case_id):
+                ang = wbx.find_ang(V, weight, n, h)
+                self.assertGreater(abs(ang), 4)  # the cos(ang) factor would be visible here
+                normal = np.trapezoid(np.interp(y, wbx.y_data, wbx.aero_dist(ang, h, V)), y)
+                expected = normal - n * geo.g * (wing_mass + geo.en_mass)
+                shear = wbx.shear_moment(V, weight, T, n, h, np.array([0.0]))[0][0]
+                self.assertAlmostEqual(shear, expected, delta=1.0)
 
 
 if __name__ == "__main__":

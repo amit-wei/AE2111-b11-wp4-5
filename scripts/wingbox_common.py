@@ -1,39 +1,15 @@
 import numpy as np
-import pandas as pd
 import scipy as sp
 import scipy.integrate
 import scipy.optimize
 from scipy.interpolate import interp1d
 import geometry as geo
+import aero_data
 from vn_diagram import rho0
 import matplotlib.pyplot as plt
 
-cl_data = pd.read_csv(
-    geo.ROOT_DIR.parent / "data" / "CLvsSPAN_wing.csv",
-    skiprows=1,
-    header=None,
-    skipinitialspace=True,  # blank spacer columns become NaN, not strings
-).to_numpy(dtype=float)
-
-cd_data = pd.read_csv(
-    geo.ROOT_DIR.parent / "data" / "CDvsSPAN_wing.csv",
-    skiprows=1,
-    header=None,
-    skipinitialspace=True,  # blank spacer columns become NaN, not strings
-).to_numpy(dtype=float)
-
-cm_data = pd.read_csv(
-    geo.ROOT_DIR.parent / "data" / "CMvsSPAN_wing.csv",
-    skiprows=1,
-    header=None,
-    skipinitialspace=True,  # blank spacer columns become NaN, not strings
-).to_numpy(dtype=float)
-
-root_ind = np.argmin(np.abs(cl_data[:,0]))
-
-cl_data = cl_data[root_ind:, :]
-cd_data = cd_data[root_ind:, :]
-cm_data = cm_data[root_ind:, :]
+# incompressible XFLR5 tables; the load functions apply Prandtl-Glauert through aero_data.corrected_data
+cl_data, cd_data, cm_data = aero_data.cl_raw, aero_data.cd_raw, aero_data.cm_raw
 y_data = cl_data[:,0]
 
 # XFLR5 was run from -4 to 15 deg in 0.5 deg steps, with one value column per angle
@@ -59,16 +35,19 @@ def coeff_dist(data, ang):
     return data[:, ang_ind(low)] + frac * (data[:, ang_ind(high)] - data[:, ang_ind(low)])
 
 def wing_cl(ang):
+    """Incompressible wing lift coefficient at an angle of attack (deg)."""
     c_arr = geo.chord(y_data)
     return np.trapezoid(coeff_dist(cl_data, ang) * c_arr, y_data) / np.trapezoid(c_arr, y_data)
 
-def drag_coeff_dist(ang):
+def drag_coeff_dist(ang, data=cd_data):
+    """Spanwise CD at an angle (deg). Incompressible unless a corrected CD table is passed."""
     if xflr_angles[0] <= ang <= xflr_angles[-1]:
-        return coeff_dist(cd_data, ang)
+        return coeff_dist(data, ang)
 
     # induced drag grows with CL^2; extrapolating it linearly would make it negative
     last = xflr_angles[-1]
-    return coeff_dist(cd_data, last) * (wing_cl(ang) / wing_cl(last))**2
+    # (the CL ratio is the same with or without the compressibility correction)
+    return coeff_dist(data, last) * (wing_cl(ang) / wing_cl(last))**2
 
 def lift_total(ang, h, V):
     """Normal force on both wings (N)."""
@@ -92,9 +71,10 @@ def find_ang(V, W, n, h):
 
 def aero_dist(ang, h, V):
     ang_rad = np.radians(ang)
+    cl_table, cd_table, _ = aero_data.corrected_data(V, h)
     
-    cl_arr = coeff_dist(cl_data, ang)
-    cd_arr = drag_coeff_dist(ang)
+    cl_arr = coeff_dist(cl_table, ang)
+    cd_arr = drag_coeff_dist(ang, cd_table)
     c_arr = geo.chord(y_data)
 
     q = rho0 * V**2 / 2  # V is equivalent airspeed, so sea-level density at any altitude
@@ -114,10 +94,14 @@ def inert_dist(ang, weight):
     else:
         W = geo.wing_mass_dist(abs(y_data))
 
-    return geo.g * W * np.cos(ang_rad)
+    # weight plus inertia normal to the chord, per unit load factor (shear_moment multiplies by n).
+    # No cos(ang): n is the chord-normal aerodynamic force divided by the aircraft weight, as solved
+    # in find_ang, so every mass is loaded with n * m * g normal to the chord.
+    return geo.g * W
 
 def moment_dist(ang, h, V):
-    cm_arr = coeff_dist(cm_data, ang)
+    _, _, cm_table = aero_data.corrected_data(V, h)
+    cm_arr = coeff_dist(cm_table, ang)
     c_arr = geo.chord(y_data)
 
     q = rho0 * V**2 / 2  # V is equivalent airspeed
@@ -153,7 +137,7 @@ def shear_moment(V, W, T, n, h, y):
     moment_interp = interp1d(y_fine, moment_flipped[::-1], kind='linear', bounds_error=False, fill_value="extrapolate")
 
     # engine point load (downward for positive n), added at y so the step stays sharp
-    engine_load = geo.en_mass * geo.g * n * np.cos(np.radians(ang))
+    engine_load = geo.en_mass * geo.g * n
     inboard = np.less_equal(y, geo.en_y)
 
     shear = shear_interp(y) - engine_load * inboard
@@ -183,10 +167,13 @@ def torque_diagram(V, W, T, n, h, y):
     aero_interp = interp1d(y_data, aero_flipped[::-1], kind='linear', bounds_error=False, fill_value="extrapolate")
 
     # engine weight acts downward: nose-up if its cg is aft, nose-down if forward
-    weight_moment = n * geo.en_mass * geo.g * np.cos(np.radians(ang)) * geo.en_x_cg
+    weight_moment = n * geo.en_mass * geo.g * (geo.en_x_cg+geo.c_x)
+
+
+    #fix moment arms: add vertical centroid loc and loc to leading edge
 
     # thrust acts forward: nose-up if its line is below, nose-down if above
-    thrust_moment = -T * geo.en_z_T
+    thrust_moment = -T * (geo.en_z_T+geo.c_z)
 
     # engine moment applies inboard of the engine, added at y so the step stays sharp
     inboard = np.less_equal(y, geo.en_y)
