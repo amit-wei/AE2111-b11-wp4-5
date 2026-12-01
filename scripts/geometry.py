@@ -50,7 +50,7 @@ w_zfw = w_oew + w_mpw # zero fuel weight (kg)
 en_n = 1 # number of engines per wing
 en_y = 4.046 # engine spanwise position from centreline (m)
 en_mass = 1950.447+884.5 # mass of one engine (kg) +mass of nacelle (kg)
-en_T = 146790 # thrust of one engine (N)
+en_T = 133450 # thrust of one engine (N), CFM56-5B1 take-off rating (30000 lbf)
 en_x_cg = -2.828 # engine cg chordwise position rel. to local LE (m), positive aft (negative = ahead of LE)
 en_z_T = -1.05 # thrust line vertical position rel. to wing lower surface (m), positive up (negative = below it)
 
