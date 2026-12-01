@@ -3,6 +3,8 @@
 # simple version: only numpy (for the airfoil file) and matplotlib (for the plot)
 
 
+from dataclasses import dataclass
+
 import numpy as np
 import matplotlib.pyplot as plt
 from pathlib import Path
@@ -16,20 +18,46 @@ taper_ratio = 0.3161
 e_mod = 72.4e9          # Young's modulus [Pa]
 g_mod = 28.0e9          # shear modulus [Pa]
 
-# design 
-x_front = 0.15          # front spar position [x/c]
-x_mid = 0.40            # middle spar position [x/c] (only used where t_mid is not 0)
-x_rear = 0.60           # rear spar position [x/c]
+# design: every internal dimension is an argument (a WingBoxDesign), so different layouts can be compared.
+# The three WP4.3 design options are in designs.py; DEFAULT below is the earlier preliminary layout.
 
-# the wing is split in 3 steps:
-step_start = [0, 4, 8]                      # where each step starts 
-t_front = [0.006, 0.005, 0.004]             # front spar thickness 
-t_mid = [0, 0, 0]                   # middle spar thickness, 0 = no middle spar (one box)
-t_rear = [0.005, 0.004, 0.003]              # rear spar thickness 
-t_top = [0.00627, 0.00454, 0.003]           # top skin thickness 
-t_bot = [0.005, 0.0038, 0.0025]             # bottom skin thickness 
-n_stringers = [16, 12, 8]                   # stringers on top and bottom skin
-a_stringer = [400e-6, 250e-6, 150e-6]       # area of one stringer 
+@dataclass(frozen=True)
+class WingBoxDesign:
+    name: str
+    step_start: tuple        # spanwise start of each step [m]; the values of a step hold up to the next start
+    t_front: tuple           # front spar web thickness per step [m]
+    t_mid: tuple             # middle spar web thickness per step [m], 0 = no middle spar (single cell)
+    t_rear: tuple            # rear spar web thickness per step [m]
+    t_top: tuple             # top skin thickness per step [m]
+    t_bot: tuple             # bottom skin thickness per step [m]
+    n_stringers: tuple       # stringers on the top skin per step; the bottom skin has the same number
+    a_stringer: tuple        # area of one stringer per step [m^2]
+    x_front: float = 0.15    # front spar position [x/c]
+    x_mid: float = 0.375     # middle spar position [x/c] (only used where t_mid is not 0)
+    x_rear: float = 0.60     # rear spar position [x/c]
+    philosophy: str = ""
+
+    def __post_init__(self):
+        n = len(self.step_start)
+        for f in ("t_front", "t_mid", "t_rear", "t_top", "t_bot", "n_stringers", "a_stringer"):
+            if len(getattr(self, f)) != n:
+                raise ValueError(f"{self.name}: {f} needs {n} values, one per step")
+        if list(self.step_start) != sorted(self.step_start) or self.step_start[0] != 0:
+            raise ValueError(f"{self.name}: step_start must start at 0 and increase")
+
+
+DEFAULT = WingBoxDesign(
+    name="Preliminary",
+    step_start=(0, 4, 8),
+    t_front=(0.006, 0.005, 0.004),
+    t_mid=(0, 0, 0),
+    t_rear=(0.005, 0.004, 0.003),
+    t_top=(0.00627, 0.00454, 0.003),
+    t_bot=(0.005, 0.0038, 0.0025),
+    n_stringers=(16, 12, 8),
+    a_stringer=(400e-6, 250e-6, 150e-6),
+    x_mid=0.40,
+)
 
 
 # airfoil from the file 
@@ -42,19 +70,31 @@ def chord(y):
     return c_root * (1 - (1 - taper_ratio) * 2 * y / b_span)
 
 
-def which_step(y):
-    # returns 0, 1 or 2: the step that y is in
+def which_step(y, design=DEFAULT):
+    # returns the index of the step that y is in
     step = 0
-    for i in range(len(step_start)):
-        if y >= step_start[i]:
+    for i in range(len(design.step_start)):
+        if y >= design.step_start[i]:
             step = i
     return step
 
 
 # ixx and j from position
-def section(y):
+def section(y, design=DEFAULT):
+    """I_xx and J (m^4) of the wing box at spanwise position y (m)."""
+    p = section_properties(y, design)
+    return p["ixx"], p["j"]
+
+
+def section_properties(y, design=DEFAULT):
+    """All section results at y: ixx, j [m^4], area [m^2] of the material, centroid z_c and
+    the highest/lowest skin points z_top/z_bot [m] (for the bending stress M z / I)."""
+    d = design
+    x_front, x_mid, x_rear = d.x_front, d.x_mid, d.x_rear
     c = chord(y)
-    s = which_step(y)
+    s = which_step(y, d)
+    t_front, t_mid, t_rear, t_top, t_bot = d.t_front, d.t_mid, d.t_rear, d.t_top, d.t_bot
+    n_stringers, a_stringer = d.n_stringers, d.a_stringer
 
     # spars in this step: front and rear, plus the middle one if t_mid is not 0
     xs = [x_front, x_rear]
@@ -133,7 +173,8 @@ def section(y):
                   [2 * a1, 2 * a2, 0]]
         th = np.linalg.solve(matrix, [0, 0, 1])[2]
         j = 1 / th
-    return ixx, j
+    return {"ixx": ixx, "j": j, "area": area_total, "z_c": z_c,
+            "z_top": max(top_f, top_r), "z_bot": min(bot_f, bot_r)}
 
 
 # deflection and twist
