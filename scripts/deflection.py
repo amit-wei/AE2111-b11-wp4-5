@@ -5,6 +5,7 @@ import geometry as geo
 import stiffness
 
 # Bending deflection and twist of the wing box (reader WP4.2 and appendix D.2)
+# Deflection and twist are checked at ultimate load (1.5 x limit load), see ultimate_deflection.
 # Sign convention: deflection v positive upward, twist positive nose-up, root clamped.
 
 PLOT_DIR = geo.ROOT_DIR / "stiffness_plots"
@@ -50,6 +51,11 @@ def deflection(y, moment, torque, ixx, j):
     theta = cumulative_trapezoid(torque / (geo.al_G * j), y, initial=0)
     return v, theta
 
+def ultimate_deflection(y, moment, torque, ixx, j):
+    """Deflection v (m) and twist theta (rad) under the ultimate load: the limit moment and torque times the safety
+    factor of 1.5 (CS 25.303, reader appendix E), which the stiffness limits are checked against."""
+    return deflection(y, geo.sf * np.asarray(moment), geo.sf * np.asarray(torque), ixx, j)
+
 def check_limits(v, theta):
     """Largest deflection (m) and twist (deg) anywhere along the span, and whether both are within the limits."""
     v_max = np.max(np.abs(v))
@@ -77,12 +83,12 @@ def plot_deflection(case_id, details, y, v, theta, out_dir=PLOT_DIR):
     axes[0].plot(y, v)
     axes[0].axhline(max_deflection, color="r", ls="--", lw=0.8, label="limit")
     axes[0].axhline(-max_deflection, color="r", ls="--", lw=0.8)
-    axes[0].set_ylabel("Deflection [m]")
+    axes[0].set_ylabel("Deflection, ultimate load [m]")
     axes[0].legend()
     axes[1].plot(y, np.degrees(theta))
     axes[1].axhline(max_twist, color="r", ls="--", lw=0.8)
     axes[1].axhline(-max_twist, color="r", ls="--", lw=0.8)
-    axes[1].set_ylabel("Twist [deg]")
+    axes[1].set_ylabel("Twist, ultimate load [deg]")
     axes[1].set_xlabel("Spanwise position [m]")
     figure.suptitle(f"Loading case {case_id}\n{details}", fontsize=11)
     figure.tight_layout(rect=(0, 0, 1, 0.91))

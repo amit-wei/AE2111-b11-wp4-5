@@ -3,6 +3,16 @@
 All three use AL2024-T81, the front spar at 15% and the rear spar at 60% of the chord, and four spanwise steps:
 root to just outboard of the engine (y = 4.046 m), then two steps over the fuel tank, then the outer wing.
 Thicknesses are in metres and stringer areas in m^2. Run design_options.py to analyse them.
+
+The real wing box is continuous (tapering skins); the four steps only model it, so each step holds the mid value of
+what is needed. The numbers are the output of sizing.py: per step the least material that keeps the bending stress
+at the middle of the step at or below sigma_y / 1.5, and the spar web shear at or below tau_y / 1.5 everywhere,
+in every loading case, with minimum gauges of 1.6 mm
+and 60 mm^2 stringers, rounded up to 0.1 mm and 10 mm^2. Every spar web has ONE thickness over its whole length
+(one sheet gauge, no thickness steps or splices in the fuel tank wall). The stiffness limits are met with a large
+margin (at ultimate load, 1.5 x limit, deflection and twist stay below about 70% of their limits): strength, not
+stiffness, sizes this wing box. The OEW load cases (10 to 17) are never critical.
+Each option keeps its own skin/stringer split and stringer count, so the three philosophies stay different.
 """
 
 from stiffness import WingBoxDesign
@@ -21,13 +31,13 @@ STRINGER = WingBoxDesign(
         "can be dropped step by step outboard as the moment falls."
     ),
     step_start=STEPS,
-    t_front=(4.0 * mm, 3.5 * mm, 3.0 * mm, 2.5 * mm),
+    t_front=(2.7 * mm, 2.7 * mm, 2.7 * mm, 2.7 * mm),
     t_mid=(0, 0, 0, 0),
-    t_rear=(3.5 * mm, 3.0 * mm, 2.5 * mm, 2.0 * mm),
-    t_top=(3.8 * mm, 3.0 * mm, 2.5 * mm, 2.0 * mm),
-    t_bot=(3.2 * mm, 2.5 * mm, 2.0 * mm, 1.6 * mm),
+    t_rear=(2.4 * mm, 2.4 * mm, 2.4 * mm, 2.4 * mm),
+    t_top=(2.5 * mm, 1.7 * mm, 1.6 * mm, 1.6 * mm),
+    t_bot=(2.2 * mm, 1.6 * mm, 1.6 * mm, 1.6 * mm),
     n_stringers=(22, 18, 14, 9),
-    a_stringer=(450 * mm2, 300 * mm2, 220 * mm2, 140 * mm2),
+    a_stringer=(290 * mm2, 170 * mm2, 60 * mm2, 60 * mm2),
 )
 
 # Option B: thick skin with only a few stringers (machined-panel style).
@@ -36,17 +46,16 @@ THICK_SKIN = WingBoxDesign(
     philosophy=(
         "The skin itself carries most of the bending, so only a few stringers are needed. Fewer parts and "
         "fasteners, a smooth fuel-tank wall, and the thick closed box gives the highest torsional stiffness "
-        "per kilogram; the cost is weight, since thick skin near the neutral axis is less efficient than "
-        "stringers at the corners, and wide skin panels between the stringers."
+        "per kilogram; the cost is the wide skin panels between the stringers."
     ),
     step_start=STEPS,
-    t_front=(3.5 * mm, 3.0 * mm, 2.5 * mm, 2.0 * mm),
+    t_front=(2.7 * mm, 2.7 * mm, 2.7 * mm, 2.7 * mm),
     t_mid=(0, 0, 0, 0),
-    t_rear=(3.0 * mm, 2.5 * mm, 2.0 * mm, 2.0 * mm),
-    t_top=(9.0 * mm, 6.5 * mm, 4.5 * mm, 3.0 * mm),
-    t_bot=(8.0 * mm, 5.5 * mm, 4.0 * mm, 2.5 * mm),
+    t_rear=(2.4 * mm, 2.4 * mm, 2.4 * mm, 2.4 * mm),
+    t_top=(6.3 * mm, 4.1 * mm, 1.6 * mm, 1.6 * mm),
+    t_bot=(5.5 * mm, 3.4 * mm, 1.6 * mm, 1.6 * mm),
     n_stringers=(6, 6, 4, 4),
-    a_stringer=(250 * mm2, 200 * mm2, 150 * mm2, 100 * mm2),
+    a_stringer=(190 * mm2, 140 * mm2, 60 * mm2, 60 * mm2),
 )
 
 # Option C: three spars inboard (two-cell box), strong spar webs, moderate skin and stringers.
@@ -59,13 +68,13 @@ MULTI_SPAR = WingBoxDesign(
         "two-cell for torsion. Outboard it is a normal two-spar box with moderate skin and stringers."
     ),
     step_start=STEPS,
-    t_front=(5.0 * mm, 4.0 * mm, 3.0 * mm, 2.5 * mm),
-    t_mid=(4.0 * mm, 0, 0, 0),
-    t_rear=(4.5 * mm, 3.5 * mm, 2.5 * mm, 2.0 * mm),
-    t_top=(5.8 * mm, 4.2 * mm, 2.8 * mm, 2.0 * mm),
-    t_bot=(5.2 * mm, 3.6 * mm, 2.4 * mm, 1.8 * mm),
+    t_front=(2.2 * mm, 2.2 * mm, 2.2 * mm, 2.2 * mm),
+    t_mid=(1.8 * mm, 0, 0, 0),
+    t_rear=(2.0 * mm, 2.0 * mm, 2.0 * mm, 2.0 * mm),
+    t_top=(4.0 * mm, 2.6 * mm, 1.6 * mm, 1.6 * mm),
+    t_bot=(3.6 * mm, 2.3 * mm, 1.6 * mm, 1.6 * mm),
     n_stringers=(14, 12, 10, 6),
-    a_stringer=(430 * mm2, 310 * mm2, 190 * mm2, 130 * mm2),
+    a_stringer=(300 * mm2, 190 * mm2, 60 * mm2, 60 * mm2),
     x_mid=0.375,
 )
 

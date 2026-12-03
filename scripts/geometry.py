@@ -50,19 +50,14 @@ w_zfw = w_oew + w_mpw # zero fuel weight (kg)
 en_n = 1 # number of engines per wing
 en_y = 4.046 # engine spanwise position from centreline (m)
 en_mass = 1950.447+884.5 # mass of one engine (kg) +mass of nacelle (kg)
-en_T = 146790 # thrust of one engine (N)
+en_T = 133450 # thrust of one engine (N), CFM56-5B1 take-off rating (30000 lbf)
 en_x_cg = -2.828 # engine cg chordwise position rel. to local LE (m), positive aft (negative = ahead of LE)
 en_z_T = -1.05 # thrust line vertical position rel. to wing lower surface (m), positive up (negative = below it)
 
 # Wing structure (manual)
-chord_engine=2.9695 #m, chord at engine location
-thickness_engine=0.3563 #m, thickness at engine location
 
 sp_front_pos = 0.15 # front spar position as x/c
 sp_rear_pos = 0.6 # rear spar position as x/c
-
-c_x = -((sp_front_pos+(sp_rear_pos-sp_front_pos)/2)*chord_engine) # minus the box centroid x behind LE (so en_x_cg + c_x is engine x rel. to centroid) # 0.15 chord + approx half wingbox at engine location 
-c_z = -thickness_engine/2 # minus the box centroid height above lower surface (so en_z_T + c_z is thrust z rel. to centroid) - approx half the thickness of the wing at engine location
 
 # AL2024-T81 Material Properties (manual)
 

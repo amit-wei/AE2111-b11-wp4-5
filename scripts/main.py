@@ -77,7 +77,7 @@ def run_loading_cases():
         torque = wbx.torque_diagram(
             speed, case.Weight, thrust, load_factor, altitude, y
         )
-        v, theta = dfl.deflection(y, moment, torque, ixx, j)
+        v, theta = dfl.ultimate_deflection(y, moment, torque, ixx, j)
         v_max, twist_max, ok = dfl.check_limits(v, theta)
 
         shear_list.append(shear)

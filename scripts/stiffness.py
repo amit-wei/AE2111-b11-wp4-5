@@ -87,8 +87,9 @@ def section(y, design=DEFAULT):
 
 
 def section_properties(y, design=DEFAULT):
-    """All section results at y: ixx, j [m^4], area [m^2] of the material, centroid z_c and
-    the highest/lowest skin points z_top/z_bot [m] (for the bending stress M z / I)."""
+    """All section results at y: ixx, j [m^4], area [m^2] of the material, centroid x_c (aft of the leading
+    edge) and z_c (above the chord line) [m] and the highest/lowest skin points z_top/z_bot [m] (for the
+    bending stress M z / I)."""
     d = design
     x_front, x_mid, x_rear = d.x_front, d.x_mid, d.x_rear
     c = chord(y)
@@ -114,10 +115,11 @@ def section_properties(y, design=DEFAULT):
     bot = [bot_f + (x_ - x_front) / (x_rear - x_front) * (bot_r - bot_f) for x_ in xs]
 
     # the walls: first the spars, then the top and bottom skin between neighbouring spars
-    length, thick, z_mid, sin_a = [], [], [], []
+    length, thick, x_mid_wall, z_mid, sin_a = [], [], [], [], []
     for i in range(len(xs)):
         length.append(top[i] - bot[i])
         thick.append(ts[i])
+        x_mid_wall.append(xs[i] * c)
         z_mid.append((top[i] + bot[i]) / 2)
         sin_a.append(1)
     for i in range(len(xs) - 1):
@@ -126,14 +128,16 @@ def section_properties(y, design=DEFAULT):
             L = np.hypot(dx, z_skin[i + 1] - z_skin[i])
             length.append(L)
             thick.append(t_skin)
+            x_mid_wall.append((xs[i] + xs[i + 1]) / 2 * c)
             z_mid.append((z_skin[i] + z_skin[i + 1]) / 2)
             sin_a.append((z_skin[i + 1] - z_skin[i]) / L)
 
     # stringers: n on top, n on bottom, spread evenly between front and rear spar
     n = n_stringers[s]
-    z_str = []
+    x_str, z_str = [], []
     for k in range(n):
         frac = (k + 0.5) / n
+        x_str += 2 * [(x_front + frac * (x_rear - x_front)) * c]
         z_str.append(top_f + frac * (top_r - top_f))
         z_str.append(bot_f + frac * (bot_r - bot_f))
     a_str = a_stringer[s]
@@ -145,6 +149,10 @@ def section_properties(y, design=DEFAULT):
         area_total += thick[i] * length[i]
         moment_area += thick[i] * length[i] * z_mid[i]
     z_c = moment_area / area_total
+    moment_area_x = a_str * sum(x_str)
+    for i in range(len(length)):
+        moment_area_x += thick[i] * length[i] * x_mid_wall[i]
+    x_c = moment_area_x / area_total
 
     # ixx = own inertia of each wall + (area x distance^2), plus the stringers
     ixx = 0
@@ -173,8 +181,10 @@ def section_properties(y, design=DEFAULT):
                   [2 * a1, 2 * a2, 0]]
         th = np.linalg.solve(matrix, [0, 0, 1])[2]
         j = 1 / th
-    return {"ixx": ixx, "j": j, "area": area_total, "z_c": z_c,
-            "z_top": max(top_f, top_r), "z_bot": min(bot_f, bot_r)}
+    box_area = 0.5 * (length[0] + length[len(xs) - 1]) * (x_rear - x_front) * c  # enclosed area of the whole box
+    return {"ixx": ixx, "j": j, "area": area_total, "x_c": x_c, "z_c": z_c,
+            "z_top": max(top_f, top_r), "z_bot": min(bot_f, bot_r),
+            "spar_h": length[:len(xs)], "spar_t": ts, "box_area": box_area}
 
 
 # deflection and twist
