@@ -153,7 +153,7 @@ def check(design, y, cases):
     u = {"deflection": 0.0, "twist": 0.0, "bending": 0.0, "shear": 0.0}
     for c in cases:
         torque = case_torque(design, y, c)
-        v, theta = dfl.deflection(y, c["moment"], torque, ixx, j)
+        v, theta = dfl.ultimate_deflection(y, c["moment"], torque, ixx, j)
         v_max, twist_max, _ = dfl.check_limits(v, theta)
         t, cmp = dfl.bending_stress(y, c["moment"], design)
         u["deflection"] = max(u["deflection"], v_max / dfl.max_deflection)

@@ -8,3 +8,11 @@ Case_ID	Speed	Weight	Fuel_Tanks	Thrust_kN	Load_Factor_n	Altitude_m
 7	V_D	ZFW	Empty	133.45	+2.5	0
 8	V_D	ZFW	Empty	133.45	+2.5	10668
 9	0	MTOW	Full	0.00	+1.0	0
+10	V_{a, n=-1}	OEW	Empty	0.00	-1.0	0
+11	V_{a, n=-1}	OEW	Empty	0.00	-1.0	10668
+12	V_c	OEW	Empty	0.00	-1.0	0
+13	V_c	OEW	Empty	0.00	-1.0	10668
+14	V_{a, n=2.5}	OEW	Empty	133.45	+2.5	0
+15	V_{a, n=2.5}	OEW	Empty	133.45	+2.5	10668
+16	V_D	OEW	Empty	133.45	+2.5	0
+17	V_D	OEW	Empty	133.45	+2.5	10668

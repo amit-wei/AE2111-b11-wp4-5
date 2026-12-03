@@ -8,7 +8,8 @@ The numbers are the output of sizing.py: per step the least material that keeps 
 sigma_y / 1.5 and the spar web shear at or below tau_y / 1.5 in every loading case, with minimum gauges of 1.6 mm
 and 60 mm^2 stringers, rounded up to 0.1 mm and 10 mm^2. Every spar web has ONE thickness over its whole length
 (one sheet gauge, no thickness steps or splices in the fuel tank wall). The stiffness limits are met with a large
-margin (deflection and twist below about 40% of their limits): strength, not stiffness, sizes this wing box.
+margin (at ultimate load, 1.5 x limit, deflection and twist stay below about 55% of their limits): strength, not
+stiffness, sizes this wing box. The OEW load cases (10 to 17) are never critical.
 Each option keeps its own skin/stringer split and stringer count, so the three philosophies stay different.
 """
 

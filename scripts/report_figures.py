@@ -18,16 +18,18 @@ import wingbox_common as wbx
 
 OUT_DIR = geo.ROOT_DIR / "report_figures"
 CASES = (8, 1, 4)  # critical positive case and the two candidate negative cases
-LABELS = ("Option A", "Option B", "Option C")
+LABELS = ("Option 1", "Option 2", "Option 3")  # numbered as in the report
 STYLES = ("-", "--", "-.")
 
 
-def cross_sections(out_dir):
-    """Root cross-section of every option. Line widths scale with wall thickness, marker areas with stringer area."""
+def cross_sections(path, options, labels):
+    """Root cross-sections of the given options. Line widths scale with wall thickness, marker areas with stringer
+    area."""
     d0 = designs.OPTIONS[0]
     c = stiffness.chord(0.0)
-    figure, axes = plt.subplots(3, 1, figsize=(7, 4.6), sharex=True)
-    for axis, label, d in zip(axes, LABELS, designs.OPTIONS):
+    figure, axes = plt.subplots(len(options), 1, figsize=(7, 0.4 + 1.4 * len(options)), sharex=True, squeeze=False)
+    axes = axes[:, 0]
+    for axis, label, d in zip(axes, labels, options):
         xs = [d.x_front, d.x_rear]
         t_web = [d.t_front[0], d.t_rear[0]]
         if d.t_mid[0] > 0:
@@ -60,7 +62,7 @@ def cross_sections(out_dir):
         axis.set_ylabel("z [m]")
     axes[-1].set_xlabel("Distance aft of the leading edge [m]")
     figure.tight_layout()
-    figure.savefig(out_dir / "cross_sections.png", dpi=200)
+    figure.savefig(path, dpi=200)
     plt.close(figure)
 
 
@@ -104,7 +106,8 @@ def run(out_dir=OUT_DIR):
     for case in cases:
         if case["id"] in CASES:
             load_diagrams(out_dir, y, case)
-    cross_sections(out_dir)
+    cross_sections(out_dir / "cross_sections_ab.png", designs.OPTIONS[:2], LABELS[:2])
+    cross_sections(out_dir / "cross_sections_c.png", designs.OPTIONS[2:], LABELS[2:])
     two_panel(out_dir / "section_properties.png", y, [(ixx, j) for _, ixx, j, _ in data],
               (r"$I_{xx}$ [m$^4$]", r"$J$ [m$^4$]"))
     for case_id in CASES:
@@ -113,7 +116,7 @@ def run(out_dir=OUT_DIR):
             r = next(r for r in results if r["id"] == case_id)
             curves.append((r["v"], np.degrees(r["theta"])))
         two_panel(out_dir / f"deflection_twist_lc{case_id}.png", y, curves,
-                  ("Deflection v [m]", r"Twist $\theta$ [deg]"))
+                  ("Deflection v, ultimate [m]", r"Twist $\theta$, ultimate [deg]"))
 
 
 if __name__ == "__main__":

@@ -61,7 +61,7 @@ def analyse(design, y, cases, plots=True):
     results = []
     for case in cases:
         torque = wbx.torque_diagram(*case["flight"], y, design)
-        v, theta = dfl.deflection(y, case["moment"], torque, ixx, j)
+        v, theta = dfl.ultimate_deflection(y, case["moment"], torque, ixx, j)
         v_max, twist_max, ok = dfl.check_limits(v, theta)
         tension, compression = dfl.bending_stress(y, case["moment"], design)
         tau = sizing.web_shear_stress(y, case["shear"], torque, design)
@@ -123,8 +123,8 @@ def plot_comparison(y, data, cases):
             r = next(r for r in results if r["id"] == cid)
             axes[0].plot(y, r["v"], label=name)
             axes[1].plot(y, np.degrees(r["theta"]), label=name)
-        axes[0].set_ylabel("Deflection [m]")
-        axes[1].set_ylabel("Twist [deg]")
+        axes[0].set_ylabel("Deflection, ultimate load [m]")
+        axes[1].set_ylabel("Twist, ultimate load [deg]")
         axes[1].set_xlabel("Spanwise position [m]")
         axes[0].legend()
         details = next(c["details"] for c in cases if c["id"] == cid).split("\n")[0]
