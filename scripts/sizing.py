@@ -1,22 +1,12 @@
-"""Sizing of the WP4.3 design options: the least material that still meets the requirements.
-
+"""Sizing of design options:
 Requirements and checks, with the loads of the loading cases in loading_cases.txt:
   - stiffness (WP4.2, at ultimate load = 1.5 x limit): deflection <= 15% of the span, twist <= 10 deg, anywhere
   - bending (limit load, CS-25 safety factor 1.5 on yield): sigma = M z / I <= sigma_y / 1.5 at the skin corners,
     at the step midpoints
   - spar web shear: tau <= tau_y / 1.5 with tau_y = sigma_y / sqrt(3) (von Mises)
-  - minimum gauges and stringer size (manufacturing, handling, fuel-tank wall, lightning strike)
-
+  
 Shear and moment do not depend on the box design (the wing mass is the WP3 Class II value), but the torque does: it
-is taken about the box centroid, so it is recomputed for every trial design. The torque at y only depends on the
-box at and outboard of y (the engine arms on the root step, which holds the engine), so the steps are sized one by
-one from the tip to the root: the bending material (both skins and the stringers) is scaled together, keeping each
-option's skin/stringer split (its design philosophy). The real wing box is continuous (tapering skins); the steps
-only model it. So each step gets the mid value of what is needed: the material needed at the middle of the step.
-The stepped model is therefore checked for strength at the step midpoints only (towards the inboard end of a step
-it is thinner than the continuous box it stands for). The spar webs are thinned the same way against shear and then, by default, kept at one constant
-thickness per spar over the whole span (the thickest step governs). The result is rounded UP to whole tenths of a
-millimetre and whole 10 mm^2, then the stiffness limits are checked on the whole wing.
+is taken about the box centroid, so it is recomputed for every trial design. 
 Run this file to print the sized options; their values are copied into designs.py.
 """
 
@@ -38,12 +28,7 @@ A_STRINGER_MIN = 60e-6   # m^2, about an L 20 x 20 x 1.6 mm angle
 
 
 def web_shear_stress(y, shear, torque, design=stiffness.DEFAULT):
-    """Largest spar web shear stress (Pa) at each y.
-
-    Vertical shear is shared by the spar webs in proportion to their area h t (the skins carry next to none of it);
-    torque gives a constant shear flow T / (2 A) round the whole box (Bredt-Batho; for the two-cell option this is
-    the outer cell flow, a conservative simplification). The two add up on the worst web.
-    """
+    """Largest spar web shear stress (Pa) at each y."""
     tau = np.zeros(len(y))
     for i in range(len(y)):
         p = stiffness.section_properties(y[i], design)
@@ -55,7 +40,6 @@ def web_shear_stress(y, shear, torque, design=stiffness.DEFAULT):
 
 
 def case_torque(design, y, case):
-    """Torque of one loading case (from design_options.load_cases) on this design at the positions y."""
     return wbx.torque_diagram(*case["flight"], y, design)
 
 
@@ -84,14 +68,11 @@ def _shear_ok(design, y, cases, mask):
 
 
 def step_midpoints(design, y):
-    """Indices of the stations in y closest to the middle of every step, where the stepped model represents the
-    continuous wing box."""
     ends = list(design.step_start) + [y[-1]]
     return np.array([np.argmin(np.abs(y - 0.5 * (ends[k] + ends[k + 1]))) for k in range(len(design.step_start))])
 
 
 def _bisect(ok, lo=0.02, hi=4.0, iterations=40):
-    """Smallest scale factor in [lo, hi] for which ok(scale) holds (ok must be monotonic)."""
     if not ok(hi):
         raise RuntimeError("no feasible size within the search range")
     for _ in range(iterations):
@@ -105,12 +86,7 @@ def _ceil(value, step):
 
 
 def size(design, y, cases, constant_spars=True):
-    """Return the design with every step scaled to the least material that passes the strength checks.
-
-    constant_spars: every spar web keeps one thickness along the whole span (one sheet gauge per spar, no
-    thickness steps or splices in the fuel tank wall). The webs are first sized per step, then the thickest step
-    is used everywhere and the skins and stringers are re-sized with those webs (thicker webs add a little I_xx).
-    """
+    """Return the design with every step scaled to the least material that passes the strength checks."""
     d = _size_steps(design, y, cases, webs_free=True)
     if constant_spars:
         for f in ("t_front", "t_mid", "t_rear"):
@@ -165,8 +141,6 @@ def _size_steps(design, y, cases, webs_free):
 
 
 def check(design, y, cases):
-    """Largest utilisation of every requirement (1 = exactly at the limit). Stiffness on the whole span; bending at
-    the step midpoints (the steps model a continuous box); web shear on the whole span (one gauge per spar)."""
     ixx, j = dfl.section_profiles(y, design)
     mid = step_midpoints(design, y)
     u = {"deflection": 0.0, "twist": 0.0, "bending": 0.0, "shear": 0.0}

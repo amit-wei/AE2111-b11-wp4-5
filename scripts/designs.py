@@ -62,7 +62,7 @@ THICK_SKIN = WingBoxDesign(
 MULTI_SPAR = WingBoxDesign(
     name="C: Three-spar inboard (two-cell)",
     philosophy=(
-        "A middle spar at 37.5% chord runs from the root to just outboard of the engine, where the shear, "
+        "A middle spar runs from the root to just outboard of the engine, where the shear, "
         "torque and engine loads are highest. It halves the spar-web and skin panel widths inboard (helping "
         "against shear and skin buckling in WP5), gives a second load path (fail-safe) and makes the box "
         "two-cell for torsion. Outboard it is a normal two-spar box with moderate skin and stringers."
