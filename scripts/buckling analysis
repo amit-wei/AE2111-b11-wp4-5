@@ -3,10 +3,12 @@ import math
 import wingbox_common as wbc
 import main as main
 
-
-E = 70e9 #Pa
+E = 72.4e9          # Young's modulus [Pa]
+NU = 0.33           # Poisson's ratio [-]
+SIGMA_Y = 450e6     # compressive yield strength [Pa]  (verify against your source)
+SF = 1.5            # factor of safety on limit loads (CS25.303) -> applied stress is ultimate
 
 #wbc.shear_diagram(V, W, T, n, h, y) #velocity, type of weight as string, Thrust N, 
 #load factor, altitude, spanwise position; output of shear value, integer if y is integer, range if y is range
 
-print(main.run_loading_cases())
+print(wbc.shear_diagram(200, "MTOW", 146790, 1.5, 10000, 4))
