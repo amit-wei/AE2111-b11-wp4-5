@@ -6,7 +6,8 @@ It also saves comparison plots of all options in stiffness_plots/comparison/ and
 design_options_summary.csv next to this script.
 
 The stresses are only a preview of WP5 (no buckling yet); see sizing.py for how the options were sized.
-The bending stress is sigma = M z / I at the skin corners, at limit load. The stress check of the reader is
+The bending stress is sigma = M z / I at the skin corners, at limit load, at the step midpoints (the steps
+model a continuous wing box, see sizing.py). The stress check of the reader is
 margin = failure stress / (1.5 x applied stress), so the applied limit stress may be at most
 sigma_yield / 1.5 = 300 MPa before buckling (WP5) is even considered.
 """
@@ -63,7 +64,8 @@ def analyse(design, y, cases, plots=True):
         torque = wbx.torque_diagram(*case["flight"], y, design)
         v, theta = dfl.ultimate_deflection(y, case["moment"], torque, ixx, j)
         v_max, twist_max, ok = dfl.check_limits(v, theta)
-        tension, compression = dfl.bending_stress(y, case["moment"], design)
+        mid = sizing.step_midpoints(design, y)  # the steps model a continuous box: bending checked mid-step
+        tension, compression = dfl.bending_stress(y[mid], case["moment"][mid], design)
         tau = sizing.web_shear_stress(y, case["shear"], torque, design)
         results.append({"id": case["id"], "v": v, "theta": theta, "v_max": v_max, "twist_max": twist_max,
                         "ok": ok, "sig_t": tension.max(), "sig_c": compression.min(), "tau": tau.max()})
@@ -84,8 +86,8 @@ def analyse(design, y, cases, plots=True):
         "Max twist [deg]": round(worst_t["twist_max"], 3),
         "Twist / limit [-]": round(worst_t["twist_max"] / dfl.max_twist, 3),
         "Twist case": worst_t["id"],
-        "Max tension (limit) [MPa]": round(sig_t / 1e6, 1),
-        "Max compression (limit) [MPa]": round(sig_c / 1e6, 1),
+        "Max tension (limit, mid-step) [MPa]": round(sig_t / 1e6, 1),
+        "Max compression (limit, mid-step) [MPa]": round(sig_c / 1e6, 1),
         "Yield margin 450/(1.5 sigma) [-]": round(geo.al_sig_y / (geo.sf * max(sig_t, -sig_c)), 2),
         "Max spar web shear (limit) [MPa]": round(max(r["tau"] for r in results) / 1e6, 1),
         "Shear margin 260/(1.5 tau) [-]": round(sizing.TAU_ALLOW / max(r["tau"] for r in results), 2),

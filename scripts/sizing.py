@@ -1,17 +1,20 @@
 """Sizing of the WP4.3 design options: the least material that still meets the requirements.
 
-Requirements and checks, all at limit load from the loading cases in loading_cases.txt:
-  - stiffness (WP4.2): deflection <= 15% of the span, twist <= 10 deg, anywhere along the span
-  - bending (CS-25 safety factor 1.5 on yield): sigma = M z / I <= sigma_y / 1.5 at the skin corners
+Requirements and checks, with the loads of the loading cases in loading_cases.txt:
+  - stiffness (WP4.2, at ultimate load = 1.5 x limit): deflection <= 15% of the span, twist <= 10 deg, anywhere
+  - bending (limit load, CS-25 safety factor 1.5 on yield): sigma = M z / I <= sigma_y / 1.5 at the skin corners,
+    at the step midpoints
   - spar web shear: tau <= tau_y / 1.5 with tau_y = sigma_y / sqrt(3) (von Mises)
   - minimum gauges and stringer size (manufacturing, handling, fuel-tank wall, lightning strike)
 
 Shear and moment do not depend on the box design (the wing mass is the WP3 Class II value), but the torque does: it
 is taken about the box centroid, so it is recomputed for every trial design. The torque at y only depends on the
 box at and outboard of y (the engine arms on the root step, which holds the engine), so the steps are sized one by
-one from the tip to the root: the bending material (both skins and the stringers) is scaled down together, keeping each
-option's skin/stringer split (its design philosophy), until the highest bending stress in the step reaches the
-allowable; the spar webs are thinned the same way against shear and then, by default, kept at one constant
+one from the tip to the root: the bending material (both skins and the stringers) is scaled together, keeping each
+option's skin/stringer split (its design philosophy). The real wing box is continuous (tapering skins); the steps
+only model it. So each step gets the mid value of what is needed: the material needed at the middle of the step.
+The stepped model is therefore checked for strength at the step midpoints only (towards the inboard end of a step
+it is thinner than the continuous box it stands for). The spar webs are thinned the same way against shear and then, by default, kept at one constant
 thickness per spar over the whole span (the thickest step governs). The result is rounded UP to whole tenths of a
 millimetre and whole 10 mm^2, then the stiffness limits are checked on the whole wing.
 Run this file to print the sized options; their values are copied into designs.py.
@@ -80,6 +83,13 @@ def _shear_ok(design, y, cases, mask):
                for c in cases)
 
 
+def step_midpoints(design, y):
+    """Indices of the stations in y closest to the middle of every step, where the stepped model represents the
+    continuous wing box."""
+    ends = list(design.step_start) + [y[-1]]
+    return np.array([np.argmin(np.abs(y - 0.5 * (ends[k] + ends[k + 1]))) for k in range(len(design.step_start))])
+
+
 def _bisect(ok, lo=0.02, hi=4.0, iterations=40):
     """Smallest scale factor in [lo, hi] for which ok(scale) holds (ok must be monotonic)."""
     if not ok(hi):
@@ -134,10 +144,17 @@ def _size_steps(design, y, cases, webs_free):
             return out
 
         # bending, then the webs, then bending again: thinner webs lower I a little, so the skins are re-checked
-        d = bending(_bisect(lambda s: _bending_ok(bending(s), k, y, cases, mask)))
+        mid = np.zeros(len(y), dtype=bool)
+        mid[step_midpoints(design, y)[k]] = True
+
+        def mid_bending():
+            # the bending material needed at the middle of the step (the steps model a continuous box)
+            return bending(_bisect(lambda s: _bending_ok(bending(s), k, y, cases, mid)))
+
+        d = mid_bending()
         if webs_free:
             d = webs(_bisect(lambda s: _shear_ok(webs(s, d), y, cases, mask)), d)
-            d = bending(_bisect(lambda s: _bending_ok(bending(s), k, y, cases, mask)))
+            d = mid_bending()
 
         # round up to what can be ordered and machined
         for f in ("t_top", "t_bot", "t_front", "t_rear", "t_mid"):
@@ -148,14 +165,16 @@ def _size_steps(design, y, cases, webs_free):
 
 
 def check(design, y, cases):
-    """Largest utilisation of every requirement (1 = exactly at the limit)."""
+    """Largest utilisation of every requirement (1 = exactly at the limit). Stiffness on the whole span; bending at
+    the step midpoints (the steps model a continuous box); web shear on the whole span (one gauge per spar)."""
     ixx, j = dfl.section_profiles(y, design)
+    mid = step_midpoints(design, y)
     u = {"deflection": 0.0, "twist": 0.0, "bending": 0.0, "shear": 0.0}
     for c in cases:
         torque = case_torque(design, y, c)
         v, theta = dfl.ultimate_deflection(y, c["moment"], torque, ixx, j)
         v_max, twist_max, _ = dfl.check_limits(v, theta)
-        t, cmp = dfl.bending_stress(y, c["moment"], design)
+        t, cmp = dfl.bending_stress(y[mid], c["moment"][mid], design)
         u["deflection"] = max(u["deflection"], v_max / dfl.max_deflection)
         u["twist"] = max(u["twist"], twist_max / dfl.max_twist)
         u["bending"] = max(u["bending"], max(t.max(), -cmp.min()) / SIGMA_ALLOW)
