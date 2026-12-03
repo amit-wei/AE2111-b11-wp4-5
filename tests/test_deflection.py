@@ -14,6 +14,15 @@ import stiffness
 
 
 class Deflection(unittest.TestCase):
+    def test_ultimate_is_safety_factor_times_limit(self):
+        # linear model: the ultimate deflection and twist are 1.5 times those at limit load
+        y = np.linspace(0, 10, 101)
+        moment, torque, i, j = -1000 * (10 - y), 500 + 0 * y, np.full_like(y, 2e-4), np.full_like(y, 1e-4)
+        v, theta = dfl.deflection(y, moment, torque, i, j)
+        v_u, theta_u = dfl.ultimate_deflection(y, moment, torque, i, j)
+        np.testing.assert_allclose(v_u, 1.5 * v)
+        np.testing.assert_allclose(theta_u, 1.5 * theta)
+
     def test_tip_load_on_cantilever(self):
         # point load P at the tip: v(L) = P L^3 / (3 E I), slope at the tip P L^2 / (2 E I)
         L, P, I = 10.0, 1000.0, 2e-4

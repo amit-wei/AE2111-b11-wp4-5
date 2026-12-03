@@ -144,29 +144,66 @@ class Airfoil(unittest.TestCase):
 class TorqueSigns(unittest.TestCase):
     """Positive torque is nose-up."""
 
-    def root_and_outboard(self, thrust=0.0, n=0.0, cm_moment=0.0):
+    def root_and_outboard(self, thrust=0.0, n=0.0, cm_moment=0.0, normal_force=0.0):
         y = np.array([0.0, geo.en_y + 0.01])
         with mock.patch.object(wbx, "find_ang", return_value=0), \
+             mock.patch.object(wbx, "aero_dist", return_value=np.full_like(wbx.y_data, normal_force)), \
              mock.patch.object(wbx, "moment_dist", return_value=np.full_like(wbx.y_data, cm_moment)):
             return wbx.torque_diagram(100.0, "ZFW", thrust, n, 0.0, y), y
 
     def test_engine_is_below_and_ahead(self):
         self.assertLess(geo.en_z_T, 0)
         self.assertLess(geo.en_x_cg, 0)
+        arm_x, arm_z = wbx.engine_arms()
+        self.assertLess(arm_x, 0)
+        self.assertLess(arm_z, 0)
 
     def test_thrust_below_wing_is_nose_up(self):
         torque, _ = self.root_and_outboard(thrust=1000.0)
-        np.testing.assert_allclose(torque, [-geo.en_z_T * 1000.0, 0], atol=1e-9)
+        np.testing.assert_allclose(torque, [-wbx.engine_arms()[1] * 1000.0, 0], atol=1e-9)
         self.assertGreater(torque[0], 0)
 
     def test_engine_weight_ahead_of_wing_is_nose_down(self):
         torque, _ = self.root_and_outboard(n=1.0)
-        np.testing.assert_allclose(torque, [geo.en_mass * geo.g * geo.en_x_cg, 0], atol=1e-9)
+        np.testing.assert_allclose(torque, [geo.en_mass * geo.g * wbx.engine_arms()[0], 0], atol=1e-9)
         self.assertLess(torque[0], 0)
 
     def test_positive_pitching_moment_is_nose_up(self):
         torque, y = self.root_and_outboard(cm_moment=100.0)
         np.testing.assert_allclose(torque, 100.0 * (wbx.y_data[-1] - y), rtol=1e-9)
+
+    def test_upward_lift_ahead_of_the_shear_centre_is_nose_up(self):
+        torque, y = self.root_and_outboard(normal_force=100.0)
+        fine = np.linspace(y[0], wbx.y_data[-1], 5001)
+        self.assertAlmostEqual(torque[0], 100.0 * np.trapezoid(wbx.lift_arm(fine), fine), delta=0.01)
+        self.assertGreater(torque[1], 0)
+
+    def test_engine_weight_torque_does_not_depend_on_angle(self):
+        # n * m * g normal to the chord at any angle of attack
+        y = np.array([0.0])
+        with mock.patch.object(wbx, "find_ang", return_value=15.0), \
+             mock.patch.object(wbx, "aero_dist", return_value=np.zeros_like(wbx.y_data)), \
+             mock.patch.object(wbx, "moment_dist", return_value=np.zeros_like(wbx.y_data)):
+            torque = wbx.torque_diagram(100.0, "ZFW", 0.0, 2.5, 0.0, y)
+        self.assertAlmostEqual(torque[0], 2.5 * geo.en_mass * geo.g * wbx.engine_arms()[0], places=6)
+
+
+class ForceBalance(unittest.TestCase):
+    def test_root_shear_balances_lift_and_wing_mass(self):
+        # root shear of one wing = its normal force - n g (wing structure + engine), at the solved angle.
+        # ZFW cases only: they carry no fuel, so the coarse fuel sampling does not enter.
+        y = np.linspace(0, wbx.y_data[-1], 200001)
+        wing_mass = np.trapezoid(geo.wing_mass_dist(y), y)
+        for case_id, (V, weight, T, n, h) in load_cases():
+            if weight != "ZFW" or V == 0:
+                continue
+            with self.subTest(case=case_id):
+                ang = wbx.find_ang(V, weight, n, h)
+                self.assertGreater(abs(ang), 4)  # the cos(ang) factor would be visible here
+                normal = np.trapezoid(np.interp(y, wbx.y_data, wbx.aero_dist(ang, h, V)), y)
+                expected = normal - n * geo.g * (wing_mass + geo.en_mass)
+                shear = wbx.shear_moment(V, weight, T, n, h, np.array([0.0]))[0][0]
+                self.assertAlmostEqual(shear, expected, delta=1.0)
 
 
 if __name__ == "__main__":

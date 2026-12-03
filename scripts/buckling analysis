@@ -1,0 +1,192 @@
+import numpy
+import math
+import wingbox_common as wbc
+import main as main
+
+E = 72.4e9          # Young's modulus [Pa]
+NU = 0.33           # Poisson's ratio [-]
+SIGMA_Y = 450e6     # compressive yield strength [Pa]  (verify against your source)
+SF = 1.5            # factor of safety on limit loads (CS25.303) -> applied stress is ultimate
+
+#wbc.shear_diagram(V, W, T, n, h, y) #velocity, type of weight as string, Thrust N, 
+#load factor, altitude, spanwise position; output of shear value, integer if y is integer, range if y is range
+
+def column_buckling_stress(E: float, I: float, A: float, L: float, K: float) -> float:
+    """
+    Critical column buckling stress (Appendix F.3):
+        sigma_cr = (K * pi^2 * E * I) / (L^2 * A)
+    """
+    if L <= 0 or A <= 0:
+        raise ValueError("Length L and area A must be positive.")
+    return float((K * (np.pi ** 2) * E * I) / ((L ** 2) * A))
+
+
+def column_margin_of_safety(
+    sigma_applied: float, E: float, I: float, A: float, L: float, K: float
+) -> float:
+    """
+    Margin of safety in WP5.1:
+        MoS = sigma_cr / sigma_applied
+    """
+    if sigma_applied <= 0:
+        return np.inf
+    sigma_cr = column_buckling_stress(E=E, I=I, A=A, L=L, K=K)
+    return float(sigma_cr / sigma_applied)
+
+
+def max_rib_spacing_column_buckling(
+    sigma_applied: float,
+    E: float,
+    I: float,
+    A: float,
+    K: float,
+    target_mos: float = 1.0,
+    L_max: float = 10.0,
+) -> float:
+    """
+    Maximum rib spacing L such that MoS(L) == target_mos for column buckling.
+    """
+    if sigma_applied <= 0:
+        return float(L_max)
+    return float(np.sqrt((K * (np.pi ** 2) * E * I) / (target_mos * sigma_applied * A)))
+
+
+def sample_diagram(diagram_fn, load_case: dict, y_values):
+    """
+    Calls a diagram function like wbc.moment_diagram(V, W, T, n, h, y)
+    for a scalar y or range/array of y.
+    """
+    V = load_case["V"]
+    W = load_case["W"]
+    T = load_case["T"]
+    n = load_case["n"]
+    h = load_case["h"]
+
+    if np.ndim(y_values) == 0:
+        return diagram_fn(V, W, T, n, h, float(y_values))
+
+    y_arr = np.asarray(y_values)
+    try:
+        out = diagram_fn(V, W, T, n, h, y_arr)
+        if np.ndim(out) == 0 and y_arr.size > 1:
+            raise TypeError("Scalar returned for array input")
+        return np.asarray(out, dtype=float)
+    except Exception:
+        return np.array([diagram_fn(V, W, T, n, h, float(yi)) for yi in y_arr], dtype=float)
+
+
+def bending_compressive_stress(
+    moment: float | np.ndarray,
+    z_stringer: float | np.ndarray,
+    I_wingbox: float | np.ndarray,
+    load_factor_n: float | None = None,
+) -> float | np.ndarray:
+    """
+    Computes compressive stress [Pa] on stringers from bending moment M [Nm],
+    distance z from neutral axis [m], and wing-box moment of inertia I_wingbox [m^4].
+
+    If load_factor_n is passed:
+      - n >= 0: upper skin/stringers (z > 0 relative to neutral axis) are in compression
+      - n < 0:  lower skin/stringers (z < 0 relative to neutral axis) are in compression
+    If load_factor_n is None:
+      - conservatively treats |M| * |z| / I_wingbox as compressive.
+    """
+    m_arr = np.asarray(moment, dtype=float)
+    z_arr = np.asarray(z_stringer, dtype=float)
+    i_arr = np.asarray(I_wingbox, dtype=float)
+
+    if np.any(i_arr <= 0):
+        raise ValueError("Wing box moment of inertia I_wingbox must be positive.")
+
+    if load_factor_n is None:
+        sigma_comp = np.abs(m_arr) * np.abs(z_arr) / i_arr
+    elif load_factor_n >= 0:
+        # Positive z in compression; negative z in tension -> clamp negative values to 0
+        sigma_comp = np.maximum(0.0, np.abs(m_arr) * z_arr / i_arr)
+    else:
+        # Negative z in compression for negative load factor
+        sigma_comp = np.maximum(0.0, np.abs(m_arr) * (-z_arr) / i_arr)
+
+    return float(sigma_comp) if np.ndim(sigma_comp) == 0 else sigma_comp
+
+
+def min_spacing_per_section_column(
+    section_span_ranges: list[tuple[float, float]],
+    load_cases: list[dict],
+    wbc,
+    E: float,
+    get_stringer_I_A_K,
+    get_wingbox_I_and_z,
+    n_samples: int = 50,
+    target_mos: float = 1.0,
+) -> list[dict]:
+    """
+    For each wing box section, finds the minimum allowed rib spacing across
+    all load cases for stringer column buckling.
+
+    Parameters
+    ----------
+    section_span_ranges : list of (y_start, y_end)
+        Spanwise bounds [m] for each wing box section (e.g., 4 sections).
+    load_cases : list of dict
+        Each dict has keys: "name", "V", "W", "T", "n", "h".
+    wbc : object
+        Module/object exposing wbc.moment_diagram(V, W, T, n, h, y).
+    E : float
+        Young's modulus [Pa] (e.g., AL2024-T81).
+    get_stringer_I_A_K : callable(y) -> tuple[float, float, float]
+        Returns stringer (I_stringer, A_stringer, K) at spanwise position y.
+    get_wingbox_I_and_z : callable(y) -> tuple[float, float]
+        Returns (I_xx_wingbox, z_stringer_from_neutral_axis) at spanwise position y.
+    n_samples : int
+        Number of spanwise sample points per section.
+    target_mos : float
+        Minimum allowed margin of safety (default 1.0).
+    """
+    results = []
+
+    for sec_idx, (y0, y1) in enumerate(section_span_ranges):
+        y_grid = np.linspace(y0, y1, n_samples)
+        governing_L = np.inf
+        governing_lc = None
+        governing_y = None
+
+        for lc in load_cases:
+            M_grid = sample_diagram(wbc.moment_diagram, lc, y_grid)
+
+            for yi, m_val in zip(y_grid, M_grid):
+                I_wb, z_str = get_wingbox_I_and_z(float(yi))
+                sigma_c = bending_compressive_stress(
+                    moment=m_val,
+                    z_stringer=z_str,
+                    I_wingbox=I_wb,
+                    load_factor_n=lc["n"],
+                )
+                if sigma_c <= 0:
+                    continue
+
+                I_str, A_str, K = get_stringer_I_A_K(float(yi))
+                L_allow = max_rib_spacing_column_buckling(
+                    sigma_applied=sigma_c,
+                    E=E,
+                    I=I_str,
+                    A=A_str,
+                    K=K,
+                    target_mos=target_mos,
+                )
+                if L_allow < governing_L:
+                    governing_L = L_allow
+                    governing_lc = lc["name"]
+                    governing_y = float(yi)
+
+        results.append(
+            {
+                "section_index": sec_idx,
+                "y_range": (y0, y1),
+                "L_max_allowed": None if np.isinf(governing_L) else governing_L,
+                "governing_load_case": governing_lc,
+                "critical_y": governing_y,
+            }
+        )
+
+    return results

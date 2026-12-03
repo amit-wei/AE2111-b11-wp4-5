@@ -8,3 +8,4 @@ Case_ID	Speed	Weight	Fuel_Tanks	Thrust_kN	Load_Factor_n	Altitude_m
 7	V_D	ZFW	Empty	133.45	+2.5	0
 8	V_D	ZFW	Empty	133.45	+2.5	10668
 9	0	MTOW	Full	0.00	+1.0	0
+  
