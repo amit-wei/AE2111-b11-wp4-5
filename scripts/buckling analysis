@@ -104,8 +104,8 @@ def max_L_column_buckling(y_start: float) -> float:
     if sigma_applied <= 0:
         return np.inf
 
-    L = np.sqrt((1.0 * (np.pi ** 2) * E * I_stringer) / (sigma_applied * A_stringer))
-    return float(L)
+    L_cbuckling = np.sqrt((1.0 * (np.pi ** 2) * E * I_stringer) / (sigma_applied * A_stringer))
+    return float(L_cbuckling)
 
 
 
