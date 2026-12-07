@@ -61,6 +61,37 @@ for d in design_options:
 
 
 
+#Functions needed for spar web buckling analysis
+def get_ks(a, b):
+    """Shear buckling coefficient k_s for a hinged rectangular plate (Timoshenko approx. to Bruhn Fig. 16)."""
+    ratio = max(a, b) / min(a, b)
+    return 5.34 + 4.0 / (ratio ** 2)
+
+
+def tau_cr_web(a, b, t):
+    """Critical shear buckling stress [Pa] for a hinged spar web of rib spacing a, height b, and thickness t."""
+    k_s = get_ks(a, b)
+    b_eff = min(a, b)
+    return (np.pi ** 2 * k_s * geo.al_E) / (12 * (1 - geo.al_v ** 2)) * (t / b_eff) ** 2
+
+#Functions needed for skin buckling analysis
+def get_kc(a, b):
+    """Exact compressive buckling coefficient k_c for a 4-edge simply supported plate (Bruhn Fig. 17, Curve C solid)."""
+    r = a / b
+    # The minimizing integer m is always either floor(r) or ceil(r) (with m >= 1)
+    m_low = max(1, int(np.floor(r)))
+    m_high = m_low + 1
+    return min((m_low / r + r / m_low) ** 2, (m_high / r + r / m_high) ** 2)
+
+
+def sigma_cr_skin(a, b, t):
+    """Critical compressive skin buckling stress [Pa] for rib spacing a, stringer pitch b, and skin thickness t."""
+    k_c = get_kc(a, b)
+    return (np.pi ** 2 * k_c * geo.al_E) / (12 * (1 - geo.al_v ** 2)) * (t / b) ** 2
+
+def max_L_web_buckling
+
+
 def max_L_column_buckling(y_start: float) -> float:
     M_y = float(np.interp(y_start, y_grid, diagrams[case_idx, 1, :]))
     sigma_applied = safety_factor * abs(M_y) * abs(z) / I_wingbox
