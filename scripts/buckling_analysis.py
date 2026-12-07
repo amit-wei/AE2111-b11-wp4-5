@@ -86,17 +86,53 @@ def sigma_cr_skin(a, b, t):
     k_c = get_kc(a, b)
     return (np.pi ** 2 * k_c * geo.al_E) / (12 * (1 - geo.al_v ** 2)) * (t / b) ** 2
 
+
+def max_L_web_buckling(y_start):
+    # Find the next fixed rib after y_start
+    next_rib = ribs[-1]
+    for r in ribs:
+        if r > y_start:
+            next_rib = r
+            break
+
+    # Section properties at y_start
+    props = stiffness.section_properties(y_start, design)
+    spar_h = props["spar_h"]
+    spar_t = props["spar_t"]
+    A_box = props["box_area"]
+    web_area = sum(h * t for h, t in zip(spar_h, spar_t))
+
+    # Active load diagrams for the current design and case
+    V_dist = case_diagrams[0]
+    T_dist = case_diagrams[2]
+    V_max = abs(np.interp(y_start, geo.y_grid, V_dist))
+    T_max = abs(np.interp(y_start, geo.y_grid, T_dist))
+
+    # Walk along y_grid until hitting the next fixed rib or buckling
+    for i in range(len(geo.y_grid)):
+        y = geo.y_grid[i]
+        if y <= y_start:
+            continue
+        if y >= next_rib:
+            return next_rib - y_start
+
+        L = y - y_start
+
+        if abs(V_dist[i]) > V_max:
+            V_max = abs(V_dist[i])
+        if abs(T_dist[i]) > T_max:
+            T_max = abs(T_dist[i])
+
+        for h, t in zip(spar_h, spar_t):
+            tau_applied = geo.sf * (k_v * V_max / web_area + T_max / (2 * A_box * t))
+            if tau_applied > 0 and tau_cr_web(L, h, t) / tau_applied <= target_mos:
+                return L
+
+    return next_rib - y_start
+
 #Variables used by buckling functions
 k_v = 1.25         # peak-to-average web shear factor (tau_max = k_v * tau_ave)
 target_mos = 1.05  # target Margin of Safety (1.0 or 1.05)
-
-def max_L_web_buckling(y_start):
-    
-
-
-
-k_v = 1.25
-target_mos = 1.05
 
 for i in range(len(design_options)):
     design = design_options[i]
