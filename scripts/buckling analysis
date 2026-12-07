@@ -1,4 +1,61 @@
 import numpy as np
+import designs
+import geometry as geo
+from vn_diagram import rho0
+from wingbox_common import shear_moment, torque_diagram
+
+# The 3 WP4.3 design options: (STRINGER, THICK_SKIN, MULTI_SPAR)
+design_options = designs.OPTIONS
+
+# Mandatory structural rib stations [m] common to all designs
+y_fixed_base = np.array([
+    0.0,               # wing root
+    geo.fuel_y_start,  # 1.5 m - inboard fuel tank baffle
+    geo.en_y,          # 4.046 m - engine pylon attachment
+    geo.fuel_y_end,    # 10.0 m - outboard fuel tank boundary
+    geo.b / 2,         # 11.56 m - wingtip
+])
+
+
+def get_fixed_ribs(design):
+    """Sorted permanent rib positions [m] for a design (mandatory stations + thickness/stringer steps)."""
+    return np.unique(np.concatenate([y_fixed_base, design.step_start]))
+
+
+def get_diagrams(design):
+    """Return (9, 3, 500) array of [V, M, T] along geo.y_grid for one design option."""
+    diagrams = []
+
+    with open(geo.ROOT_DIR / "loading_cases" / "loading_cases.txt") as f:
+        for line in f.read().strip().splitlines()[1:]:
+            _, speed, weight, _, thrust, n, h = line.split("\t")
+            W_kg = geo.w_mtow if weight == "MTOW" else geo.w_zfw
+            T, n, h = float(thrust) * 1000, float(n), float(h)
+
+            V_s1 = np.sqrt(2 * W_kg * geo.g / (rho0 * geo.S * geo.CLmax_clean))
+            V = {
+                "0": 0.0,
+                "V_c": geo.V_C_EAS,
+                "V_{a, n=-1}": V_s1,
+                "V_{a, n=2.5}": V_s1 * np.sqrt(2.5),
+                "V_D": geo.V_C_EAS / 0.8 if h == 0 else geo.V_C_EAS * (geo.M_C + 0.05) / geo.M_C,
+            }[speed]
+
+            V_dist, M_dist = shear_moment(V, weight, T, n, h, geo.y_grid)
+            T_dist = torque_diagram(V, weight, T, n, h, geo.y_grid, design=design)
+            diagrams.append([V_dist, M_dist, T_dist])
+
+    return np.array(diagrams)  # shape: (9, 3, 500) -> [case, (V, M, T), y_index]
+
+
+# Build fixed ribs and load diagrams for all 3 WP4.3 options
+fixed_ribs = {d.name: get_fixed_ribs(d) for d in design_options}
+all_diagrams = {d.name: get_diagrams(d) for d in design_options}
+
+
+def max_L_web_buckling():
+
+
 
 
 def max_bay_length_column_buckling(
