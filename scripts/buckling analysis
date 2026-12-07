@@ -60,7 +60,11 @@ for d in design_options:
     all_diagrams.append(diag)
 
 
+def max_L_column_buckling(y_start: int) -> float:
+    diagrams_arr = np.array(diagrams)  # shape: (9, 3, 500) -> [case, (V, M, T), y_index]
+    M_y = float(diagrams_arr[case_idx, 1, y_start])
 
+<<<<<<< HEAD
 #Functions needed for spar web buckling analysis
 def get_ks(a, b):
     """Shear buckling coefficient k_s for a hinged rectangular plate (Timoshenko approx. to Bruhn Fig. 16)."""
@@ -94,16 +98,14 @@ def max_L_web_buckling
 
 def max_L_column_buckling(y_start: float) -> float:
     M_y = float(np.interp(y_start, y_grid, diagrams[case_idx, 1, :]))
+=======
+>>>>>>> 9348b5032c3449140e1230e93598df57e1474f85
     sigma_applied = safety_factor * abs(M_y) * abs(z) / I_wingbox
-
     if sigma_applied <= 0:
         return np.inf
 
-    L = np.sqrt(
-        (K * (np.pi ** 2) * E * I_stringer) / (1.0 * sigma_applied * A_stringer)
-    )
+    L = np.sqrt((1.0 * (np.pi ** 2) * E * I_stringer) / (sigma_applied * A_stringer))
     return float(L)
-
 
 
 
