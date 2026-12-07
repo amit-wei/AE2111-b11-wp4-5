@@ -132,14 +132,8 @@ def max_L_web_buckling(y_start):
 
 #Variables used by buckling functions
 k_v = 1.25         # peak-to-average web shear factor (tau_max = k_v * tau_ave)
-target_mos = 1.05  # target Margin of Safety (1.0 or 1.05)
+target_mos = 1.00  # target Margin of Safety (1.0 or 1.05)
 
-def max_L_web_buckling(y_start):
-    return 0
-
-
-k_v = 1.25
-target_mos = 1.00
 
 for i in range(len(design_options)):
     design = design_options[i]
