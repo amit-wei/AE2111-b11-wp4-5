@@ -53,93 +53,19 @@ fixed_ribs = {d.name: get_fixed_ribs(d) for d in design_options}
 all_diagrams = {d.name: get_diagrams(d) for d in design_options}
 
 
-def max_L_web_buckling():
+
+def max_L_column_buckling(y_start: float) -> float:
+    M_y = float(np.interp(y_start, y_grid, diagrams[case_idx, 1, :]))
+    sigma_applied = safety_factor * abs(M_y) * abs(z) / I_wingbox
+
+    if sigma_applied <= 0:
+        return np.inf
+
+    L = np.sqrt(
+        (K * (np.pi ** 2) * E * I_stringer) / (1.0 * sigma_applied * A_stringer)
+    )
+    return float(L)
 
 
 
 
-def max_bay_length_column_buckling(
-    y_start: float,
-    y_grid: np.ndarray,
-    diagrams: np.ndarray,
-    E: float,
-    get_stringer_props,
-    get_wingbox_props,
-    load_factors: np.ndarray | list[float] | None = None,
-    safety_factor: float = 1.5,
-    target_mos: float = 1.0,
-    L_max_limit: float = 5.0,
-) -> float:
-    """
-    Calculates the maximum allowed bay length (rib spacing) L starting at `y_start`
-    for stringer column buckling across all load cases in `diagrams`.
-
-    Parameters
-    ----------
-    y_start : float
-        Spanwise starting position of the current bay [m].
-    y_grid : np.ndarray
-        1D spanwise grid of length 500 corresponding to `geo.y_grid` [m].
-    diagrams : np.ndarray
-        Array of shape (n_cases, 3, 500), where index 1 has:
-          0 -> shear V, 1 -> bending moment M, 2 -> torque T.
-    E : float
-        Young's modulus [Pa] (e.g., AL2024-T81).
-    get_stringer_props : callable(y) -> tuple[float, float, float]
-        Returns (I_stringer [m^4], A_stringer [m^2], K [-]) at spanwise position y.
-    get_wingbox_props : callable(y) -> tuple[float, float]
-        Returns (I_xx_wingbox [m^4], z_stringer_from_neutral_axis [m]) at spanwise y.
-        If `load_factors` is provided, z should be positive above neutral axis and
-        negative below; if `load_factors` is None, |z| is used conservatively.
-    load_factors : array-like of shape (n_cases,), optional
-        Load factor n for each load case. If given, checks top stringers (z > 0)
-        for n >= 0 and bottom stringers (z < 0) for n < 0.
-    safety_factor : float
-        CS25.303 factor of safety (use 1.5 if M_dist is limit load, 1.0 if already ultimate).
-    target_mos : float
-        Minimum allowed Margin of Safety (default 1.0).
-    L_max_limit : float
-        Fallback cap [m] when there is no compressive stress at `y_start`.
-
-    Returns
-    -------
-    float
-        Minimum max bay length L [m] across all load cases at `y_start`.
-    """
-    y_grid = np.asarray(y_grid, dtype=float)
-    diagrams = np.asarray(diagrams, dtype=float)
-
-    I_str, A_str, K = get_stringer_props(float(y_start))
-    I_wb, z_str = get_wingbox_props(float(y_start))
-
-    min_L_allowed = float(L_max_limit)
-
-    for case_idx in range(diagrams.shape[0]):
-        # Bending moment distribution M(y) is at channel index 1
-        M_case = diagrams[case_idx, 1, :]
-        M_at_y = float(np.interp(y_start, y_grid, M_case))
-
-        if load_factors is None:
-            sigma_comp = safety_factor * (abs(M_at_y) * abs(z_str)) / I_wb
-        else:
-            n_val = float(load_factors[case_idx])
-            if n_val >= 0:
-                # Upper stringers (z_str > 0) are in compression for positive load factor
-                sigma_comp = safety_factor * (abs(M_at_y) * max(0.0, z_str)) / I_wb
-            else:
-                # Lower stringers (z_str < 0) are in compression for negative load factor
-                sigma_comp = safety_factor * (abs(M_at_y) * max(0.0, -z_str)) / I_wb
-
-        if sigma_comp <= 0.0:
-            continue
-
-        # Euler column buckling: sigma_cr = (K * pi^2 * E * I) / (L^2 * A)
-        # Set MoS = sigma_cr / sigma_comp == target_mos and solve for L
-        L_allowed = np.sqrt(
-            (K * (np.pi ** 2) * E * I_str) / (target_mos * sigma_comp * A_str)
-        )
-
-        if L_allowed < min_L_allowed:
-            min_L_allowed = float(L_allowed)
-
-    return min_L_allowed
