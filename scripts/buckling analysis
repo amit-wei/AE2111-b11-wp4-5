@@ -48,9 +48,16 @@ def get_diagrams(design):
     return np.array(diagrams)  # shape: (9, 3, 500) -> [case, (V, M, T), y_index]
 
 
-# Build fixed ribs and load diagrams for all 3 WP4.3 options
-fixed_ribs = {d.name: get_fixed_ribs(d) for d in design_options}
-all_diagrams = {d.name: get_diagrams(d) for d in design_options}
+# Stores per-design data in order (0: STRINGER, 1: THICK_SKIN, 2: MULTI_SPAR).
+fixed_ribs = []      # 1D array of mandatory rib y-positions [m]; use fixed_ribs[i].
+all_diagrams = []    # (9, 3, 500) load arrays; use all_diagrams[i][case, 0:V/1:M/2:T, y_index].
+
+for d in design_options:
+    ribs = get_fixed_ribs(d)
+    fixed_ribs.append(ribs)
+
+    diag = get_diagrams(d)
+    all_diagrams.append(diag)
 
 
 
