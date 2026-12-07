@@ -1,4 +1,5 @@
 import numpy as np
+import stiffness
 import designs
 import geometry as geo
 from vn_diagram import rho0
@@ -59,18 +60,11 @@ for d in design_options:
     diag = get_diagrams(d)
     all_diagrams.append(diag)
 
-
-def max_L_column_buckling(y_start: int) -> float:
-    diagrams_arr = np.array(diagrams)  # shape: (9, 3, 500) -> [case, (V, M, T), y_index]
-    M_y = float(diagrams_arr[case_idx, 1, y_start])
-
-<<<<<<< HEAD
 #Functions needed for spar web buckling analysis
 def get_ks(a, b):
     """Shear buckling coefficient k_s for a hinged rectangular plate (Timoshenko approx. to Bruhn Fig. 16)."""
     ratio = max(a, b) / min(a, b)
     return 5.34 + 4.0 / (ratio ** 2)
-
 
 def tau_cr_web(a, b, t):
     """Critical shear buckling stress [Pa] for a hinged spar web of rib spacing a, height b, and thickness t."""
@@ -87,25 +81,46 @@ def get_kc(a, b):
     m_high = m_low + 1
     return min((m_low / r + r / m_low) ** 2, (m_high / r + r / m_high) ** 2)
 
-
 def sigma_cr_skin(a, b, t):
     """Critical compressive skin buckling stress [Pa] for rib spacing a, stringer pitch b, and skin thickness t."""
     k_c = get_kc(a, b)
     return (np.pi ** 2 * k_c * geo.al_E) / (12 * (1 - geo.al_v ** 2)) * (t / b) ** 2
+
+#Variables used by buckling functions
+k_v = 1.25         # peak-to-average web shear factor (tau_max = k_v * tau_ave)
+target_mos = 1.05  # target Margin of Safety (1.0 or 1.05)
 
 def max_L_web_buckling
 
 
 def max_L_column_buckling(y_start: float) -> float:
     M_y = float(np.interp(y_start, y_grid, diagrams[case_idx, 1, :]))
-=======
->>>>>>> 9348b5032c3449140e1230e93598df57e1474f85
     sigma_applied = safety_factor * abs(M_y) * abs(z) / I_wingbox
+
     if sigma_applied <= 0:
         return np.inf
 
-    L_cbuckling = np.sqrt((1.0 * (np.pi ** 2) * E * I_stringer) / (sigma_applied * A_stringer))
-    return float(L_cbuckling)
+    L = np.sqrt(
+        (K * (np.pi ** 2) * E * I_stringer) / (1.0 * sigma_applied * A_stringer)
+    )
+    return float(L)
+k_v = 1.25
+target_mos = 1.05
+
+for i in range(len(design_options)):
+    design = design_options[i]
+    ribs = fixed_ribs[i]
+
+    for case_idx in range(9):
+        case_diagrams = all_diagrams[i][case_idx]  # [V_dist, M_dist, T_dist]
+
+        # March from root to tip:
+        y = 0.0
+        while y < ribs[-1]:
+            L_web = max_L_web_buckling(y)
+            # L_skin = max_L_skin_buckling(y)
+            # L_col  = max_L_column_buckling(y)
+            # y += min(L_web, L_skin, L_col)
 
 
 
