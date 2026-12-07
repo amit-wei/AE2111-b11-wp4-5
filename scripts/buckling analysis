@@ -95,7 +95,7 @@ def max_L_web_buckling
 
 
 k_v = 1.25
-target_mos = 1.05
+target_mos = 1.00
 
 for i in range(len(design_options)):
     design = design_options[i]
@@ -119,10 +119,9 @@ for i in range(len(design_options)):
 
 
 
-def max_L_column_buckling(y_start: int) -> float:
-    diagrams_arr = np.array(diagrams)  # shape: (9, 3, 500) -> [case, (V, M, T), y_index]
-    M_y = float(diagrams_arr[case_idx, 1, y_start])
 
+def max_L_column_buckling(y: int) -> float:
+    M_y = float(case_diagrams[1][y])
     sigma_applied = safety_factor * abs(M_y) * abs(z) / I_wingbox
     if sigma_applied <= 0:
         return np.inf
