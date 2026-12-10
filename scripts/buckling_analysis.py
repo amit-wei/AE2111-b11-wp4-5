@@ -88,74 +88,159 @@ def sigma_cr_skin(a, b, t):
 
 
 def max_L_web_buckling(y_start):
-    # Find the next fixed rib after y_start
-    next_rib = ribs[-1]
-    for r in ribs:
-        if r > y_start:
-            next_rib = r
-            break
-
-    # Section properties at y_start
-    props = stiffness.section_properties(y_start, design)
-    spar_h = props["spar_h"]
-    spar_t = props["spar_t"]
-    A_box = props["box_area"]
-    web_area = sum(h * t for h, t in zip(spar_h, spar_t))
-
-    # Active load diagrams for the current design and case
     V_dist = case_diagrams[0]
     T_dist = case_diagrams[2]
     V_max = abs(np.interp(y_start, geo.y_grid, V_dist))
     T_max = abs(np.interp(y_start, geo.y_grid, T_dist))
 
-    # Walk along y_grid until hitting the next fixed rib or buckling
-    for i in range(len(geo.y_grid)):
-        y = geo.y_grid[i]
+    for j in range(len(geo.y_grid)):
+        y = geo.y_grid[j]
         if y <= y_start:
             continue
-        if y >= next_rib:
-            return next_rib - y_start
+
+        # Stop if we reached or crossed a fixed rib
+        for r in ribs:
+            if y_start + 1e-9 < r <= y:
+                return r - y_start
 
         L = y - y_start
 
-        if abs(V_dist[i]) > V_max:
-            V_max = abs(V_dist[i])
-        if abs(T_dist[i]) > T_max:
-            T_max = abs(T_dist[i])
+        if abs(V_dist[j]) > V_max:
+            V_max = abs(V_dist[j])
+        if abs(T_dist[j]) > T_max:
+            T_max = abs(T_dist[j])
 
         for h, t in zip(spar_h, spar_t):
             tau_applied = geo.sf * (k_v * V_max / web_area + T_max / (2 * A_box * t))
             if tau_applied > 0 and tau_cr_web(L, h, t) / tau_applied <= target_mos:
                 return L
 
-    return next_rib - y_start
+    return ribs[-1] - y_start
+
+
+def max_L_skin_buckling(y_start):
+    M_dist = case_diagrams[1]
+
+    # Negative M puts the top skin in compression; positive M puts the bottom skin in compression
+    M_top_max = max(0.0, -float(np.interp(y_start, geo.y_grid, M_dist)))
+    M_bot_max = max(0.0,  float(np.interp(y_start, geo.y_grid, M_dist)))
+
+    for j in range(len(geo.y_grid)):
+        y = geo.y_grid[j]
+        if y <= y_start:
+            continue
+
+        # Stop if we reached or crossed a fixed rib
+        for r in ribs:
+            if y_start + 1e-9 < r <= y:
+                return r - y_start
+
+        L = y - y_start
+
+        if -M_dist[j] > M_top_max:
+            M_top_max = -M_dist[j]
+        if M_dist[j] > M_bot_max:
+            M_bot_max = M_dist[j]
+
+        # Check top skin compression
+        sigma_top = geo.sf * M_top_max * z_top / I_xx
+        if sigma_top > 0 and sigma_cr_skin(L, b_skin, t_top) / sigma_top <= target_mos:
+            return L
+
+        # Check bottom skin compression
+        sigma_bot = geo.sf * M_bot_max * z_bot / I_xx
+        if sigma_bot > 0 and sigma_cr_skin(L, b_skin, t_bot) / sigma_bot <= target_mos:
+            return L
+
+    return ribs[-1] - y_start
+
+def max_L_column_buckling(y_start):
+    M_y = float(np.interp(y_start, geo.y_grid, case_diagrams[1]))
+    if M_y == 0:
+        return np.inf
+
+    # Use distance to whichever skin is in compression
+    z = z_top if M_y < 0 else z_bot
+    sigma_applied = geo.sf * abs(M_y) * z / I_xx
+
+    L = np.sqrt((K_col * (np.pi ** 2) * geo.al_E * I_stringer) / (target_mos * sigma_applied * A_stringer))
+    return float(L)
 
 #Variables used by buckling functions
 k_v = 1.25         # peak-to-average web shear factor (tau_max = k_v * tau_ave)
 target_mos = 1.00  # target Margin of Safety (1.0 or 1.05)
+K_col = 1.0        # Euler column end-fixity (1.0 = pinned at ribs)
 
+# Stores final rib positions for each design and each load case:
+# all_rib_layouts[design_index][case_index] -> 1D array of rib y-positions [m]
+all_rib_layouts = []
 
 for i in range(len(design_options)):
     design = design_options[i]
     ribs = fixed_ribs[i]
+    design_layouts = []
 
     for case_idx in range(9):
         case_diagrams = all_diagrams[i][case_idx]  # [V_dist, M_dist, T_dist]
 
-        # March from root to tip:
-        y = 0.0
-        while y < ribs[-1]:
-            L_web = max_L_web_buckling(y)
-            # L_skin = max_L_skin_buckling(y)
-            # L_col  = max_L_column_buckling(y)
-            # y += min(L_web, L_skin, L_col)
+        y_start = 0.0
+        placed_ribs = [0.0]
+
+        while y_start < ribs[-1] - 1e-9:
+            # 1. Section properties at y_start (visible to all 3 buckling functions)
+            step = stiffness.which_step(y_start, design)
+            props = stiffness.section_properties(y_start, design)
+
+            # Web buckling properties
+            spar_h = props["spar_h"]
+            spar_t = props["spar_t"]
+            A_box = props["box_area"]
+            web_area = sum(h * t for h, t in zip(spar_h, spar_t))
+
+            # Skin buckling properties
+            t_top = design.t_top[step]
+            t_bot = design.t_bot[step]
+            n_str = design.n_stringers[step]
+            b_skin = (design.x_rear - design.x_front) * geo.chord(y_start) / n_str
+
+            # Bending / column buckling properties
+            I_xx = props["ixx"]
+            z_top = props["z_top"] - props["z_c"]   # neutral axis to top skin [m]
+            z_bot = props["z_c"] - props["z_bot"]   # neutral axis to bottom skin [m]
+            A_stringer = design.a_stringer[step]
+            t_str = np.sqrt(A_stringer / (2 * 10))
+            b_str = 10 * t_str  #assume thickness of stringer is 1/10 of its width, so width = 10 * thickness
+            I_stringer = (5 / 24) * (b_str ** 3) * t_str
+
+            # 2. Call the 3 buckling functions and pick the governing (smallest) L
+            L_web = max_L_web_buckling(y_start)
+            L_skin = max_L_skin_buckling(y_start)
+            L_col = max_L_column_buckling(y_start)
+
+            y_start = y_start + min(L_web, L_skin, L_col)
+
+            # Snap cleanly if floating-point math lands within 1e-9 of a fixed rib
+            for r in ribs:
+                if abs(y_start - r) < 1e-9:
+                    y_start = r
+                    break
+
+            placed_ribs.append(y_start)
+
+        design_layouts.append(np.array(placed_ribs))
+
+    all_rib_layouts.append(design_layouts)
+
+
+for i in range(len(design_options)):
+    print(f"\n=== {design_options[i].name} ===")
+    for case_idx in range(len(all_rib_layouts[i])):
+        layout = all_rib_layouts[i][case_idx]
+        print(f"  Case {case_idx + 1}: {len(layout)} ribs | y = {np.round(layout, 2)}")
 
 
 
-
-
-
-
+'''
 def max_L_column_buckling(y: int) -> float:
     M_y = float(case_diagrams[1][y])
     sigma_applied = safety_factor * abs(M_y) * abs(z) / I_wingbox
@@ -163,4 +248,4 @@ def max_L_column_buckling(y: int) -> float:
         return np.inf
 
     L = np.sqrt((1.0 * (np.pi ** 2) * E * I_stringer) / (sigma_applied * A_stringer))
-    return float(L)
+    return float(L)'''
