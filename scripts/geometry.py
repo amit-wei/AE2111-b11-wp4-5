@@ -9,6 +9,7 @@ g = 9.80665 # gravitational acceleration
 sf = 1.5 # safety factor (CS 25.303): applied to the final stresses only, e.g. margin = failure stress / (sf * applied stress)
            # loads, deflection and twist stay at limit values
 af_path = ROOT_DIR.parent/"data"/"airfoil.dat" # SC(2)-0712 coordinates, Selig format
+sigma_ult = 500 * 10e6 # AL2024-T81 ultimate stress
 
 # Planform (manual)
 
