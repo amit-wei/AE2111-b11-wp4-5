@@ -133,6 +133,17 @@ def max_L_column_buckling(y_start):
     L = np.sqrt((K_col * (np.pi ** 2) * geo.al_E * I_stringer) / (target_mos * sigma_applied * A_stringer))
     return float(L)
 
+def merge_sliver_ribs(placed_ribs, fixed_ribs, min_pitch=0.03):
+    """Remove non-fixed ribs closer than min_pitch [m] to any fixed rib."""
+    cleaned = []
+    for y in placed_ribs:
+        is_fixed = np.any(np.abs(fixed_ribs - y) < 1e-9)
+        if is_fixed:
+            cleaned.append(y)
+        elif np.min(np.abs(fixed_ribs - y)) >= min_pitch:
+            cleaned.append(y)
+    return np.array(cleaned)
+
 #Variables used by buckling functions
 k_v = 1.25         # peak-to-average web shear factor (tau_max = k_v * tau_ave)
 target_mos = 1.00  # target Margin of Safety (1.0 or 1.05)
@@ -193,7 +204,8 @@ for i in range(len(design_options)):
                     break
 
             placed_ribs.append(y_start)
-
+            
+        placed_ribs = merge_sliver_ribs(placed_ribs, ribs, min_pitch=0.03)
         design_layouts.append(np.array(placed_ribs))
 
     all_rib_layouts.append(design_layouts)
@@ -207,12 +219,3 @@ for i in range(len(design_options)):
 
 
 
-'''
-def max_L_column_buckling(y: int) -> float:
-    M_y = float(case_diagrams[1][y])
-    sigma_applied = safety_factor * abs(M_y) * abs(z) / I_wingbox
-    if sigma_applied <= 0:
-        return np.inf
-
-    L = np.sqrt((1.0 * (np.pi ** 2) * E * I_stringer) / (sigma_applied * A_stringer))
-    return float(L)'''
