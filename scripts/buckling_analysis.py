@@ -144,6 +144,27 @@ def merge_sliver_ribs(placed_ribs, fixed_ribs, min_pitch=0.03):
             cleaned.append(y)
     return np.array(cleaned)
 
+def continuous_design(y, design):
+    """One-step copy of the design with the values of the continuous wing box at y.
+
+    The designs model a continuous (tapering) box with steps: each step holds the value needed at the middle of the
+    step (see sizing.py). So skin thickness and stringer area are interpolated linearly between the step midpoints
+    (constant inboard of the first and outboard of the last midpoint). That gives the step value exactly at each
+    midpoint and a thicker box at the inboard end of a step. Spar webs, stringer count and middle spar stay as they
+    are in the step: they are not tapered.
+    """
+    ends = list(design.step_start) + [geo.b / 2]
+    mids = [0.5 * (ends[k] + ends[k + 1]) for k in range(len(design.step_start))]
+    s = stiffness.which_step(y, design)
+    return stiffness.WingBoxDesign(
+        name=design.name, step_start=(0,),
+        t_front=(design.t_front[s],), t_mid=(design.t_mid[s],), t_rear=(design.t_rear[s],),
+        t_top=(float(np.interp(y, mids, design.t_top)),),
+        t_bot=(float(np.interp(y, mids, design.t_bot)),),
+        n_stringers=(design.n_stringers[s],),
+        a_stringer=(float(np.interp(y, mids, design.a_stringer)),),
+        x_front=design.x_front, x_mid=design.x_mid, x_rear=design.x_rear)
+
 #Variables used by buckling functions
 k_v = 1.25         # peak-to-average web shear factor (tau_max = k_v * tau_ave)
 target_mos = 1.00  # target Margin of Safety (1.0 or 1.05)
@@ -166,8 +187,9 @@ for i in range(len(design_options)):
 
         while y_start < ribs[-1] - 1e-9:
             # 1. Section properties at y_start (visible to all 3 buckling functions)
-            step = stiffness.which_step(y_start, design)
-            props = stiffness.section_properties(y_start, design)
+            # continuous wing box at y_start (the steps only model it, see continuous_design)
+            cont = continuous_design(y_start, design)
+            props = stiffness.section_properties(y_start, cont)
 
             # Web buckling properties
             spar_h = props["spar_h"]
@@ -176,16 +198,16 @@ for i in range(len(design_options)):
             web_area = sum(h * t for h, t in zip(spar_h, spar_t))
 
             # Skin buckling properties
-            t_top = design.t_top[step]
-            t_bot = design.t_bot[step]
-            n_str = design.n_stringers[step]
+            t_top = cont.t_top[0]
+            t_bot = cont.t_bot[0]
+            n_str = cont.n_stringers[0]
             b_skin = (design.x_rear - design.x_front) * geo.chord(y_start) / n_str
 
             # Bending / column buckling properties
             I_xx = props["ixx"]
             z_top = props["z_top"] - props["z_c"]   # neutral axis to top skin [m]
             z_bot = props["z_c"] - props["z_bot"]   # neutral axis to bottom skin [m]
-            A_stringer = design.a_stringer[step]
+            A_stringer = cont.a_stringer[0]
             t_str = np.sqrt(A_stringer / (2 * 10))
             b_str = 10 * t_str  #assume thickness of stringer is 1/10 of its width, so width = 10 * thickness
             I_stringer = (5 / 24) * (b_str ** 3) * t_str
