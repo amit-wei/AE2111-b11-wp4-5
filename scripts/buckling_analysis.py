@@ -88,67 +88,96 @@ def sigma_cr_skin(a, b, t):
 
 
 def max_L_web_buckling(y_start):
-    # Find the next fixed rib after y_start
-    next_rib = ribs[-1]
-    for r in ribs:
-        if r > y_start:
-            next_rib = r
-            break
-
-    # Section properties at y_start
-    props = stiffness.section_properties(y_start, design)
-    spar_h = props["spar_h"]
-    spar_t = props["spar_t"]
-    A_box = props["box_area"]
-    web_area = sum(h * t for h, t in zip(spar_h, spar_t))
-
-    # Active load diagrams for the current design and case
     V_dist = case_diagrams[0]
     T_dist = case_diagrams[2]
     V_max = abs(np.interp(y_start, geo.y_grid, V_dist))
     T_max = abs(np.interp(y_start, geo.y_grid, T_dist))
 
-    # Walk along y_grid until hitting the next fixed rib or buckling
-    for i in range(len(geo.y_grid)):
-        y = geo.y_grid[i]
+    for j in range(len(geo.y_grid)):
+        y = geo.y_grid[j]
         if y <= y_start:
             continue
-        if y >= next_rib:
-            return next_rib - y_start
+
+        # Stop if we reached or crossed a fixed rib
+        for r in ribs:
+            if y_start + 1e-9 < r <= y:
+                return r - y_start
 
         L = y - y_start
 
-        if abs(V_dist[i]) > V_max:
-            V_max = abs(V_dist[i])
-        if abs(T_dist[i]) > T_max:
-            T_max = abs(T_dist[i])
+        if abs(V_dist[j]) > V_max:
+            V_max = abs(V_dist[j])
+        if abs(T_dist[j]) > T_max:
+            T_max = abs(T_dist[j])
 
         for h, t in zip(spar_h, spar_t):
             tau_applied = geo.sf * (k_v * V_max / web_area + T_max / (2 * A_box * t))
             if tau_applied > 0 and tau_cr_web(L, h, t) / tau_applied <= target_mos:
                 return L
 
-    return next_rib - y_start
+    return ribs[-1] - y_start
 
 #Variables used by buckling functions
 k_v = 1.25         # peak-to-average web shear factor (tau_max = k_v * tau_ave)
 target_mos = 1.00  # target Margin of Safety (1.0 or 1.05)
 
 
+# Stores final rib positions for each design and each load case:
+# all_rib_layouts[design_index][case_index] -> 1D array of rib y-positions [m]
+all_rib_layouts = []
+
 for i in range(len(design_options)):
     design = design_options[i]
     ribs = fixed_ribs[i]
+    design_layouts = []
 
     for case_idx in range(9):
         case_diagrams = all_diagrams[i][case_idx]  # [V_dist, M_dist, T_dist]
 
-        # March from root to tip:
-        y = 0.0
-        while y < ribs[-1]:
-            L_web = max_L_web_buckling(y)
-            # L_skin = max_L_skin_buckling(y)
-            # L_col  = max_L_column_buckling(y)
-            # y += min(L_web, L_skin, L_col)
+        y_start = 0.0
+        placed_ribs = [0.0]
+
+        while y_start < ribs[-1] - 1e-9:
+            # 1. Section properties at y_start (visible to all 3 buckling functions)
+            step = stiffness.which_step(y_start, design)
+            props = stiffness.section_properties(y_start, design)
+
+            # Web buckling properties
+            spar_h = props["spar_h"]
+            spar_t = props["spar_t"]
+            A_box = props["box_area"]
+            web_area = sum(h * t for h, t in zip(spar_h, spar_t))
+
+            # Skin buckling properties
+            t_top = design.t_top[step]
+            t_bot = design.t_bot[step]
+            n_str = design.n_stringers[step]
+            b_skin = (design.x_rear - design.x_front) * geo.chord(y_start) / n_str
+
+            # Bending / column buckling properties
+            I_xx = props["ixx"]
+            z_top = props["z_top"] - props["z_c"]   # neutral axis to top skin [m]
+            z_bot = props["z_c"] - props["z_bot"]   # neutral axis to bottom skin [m]
+            A_stringer = design.a_stringer[step]
+
+            # 2. Call the 3 buckling functions and pick the governing (smallest) L
+            L_web = max_L_web_buckling(y_start)
+            L_skin = max_L_skin_buckling(y_start)
+            L_col = max_L_column_buckling(y_start)
+
+            y_start = y_start + min(L_web, L_skin, L_col)
+
+            # Snap cleanly if floating-point math lands within 1e-9 of a fixed rib
+            for r in ribs:
+                if abs(y_start - r) < 1e-9:
+                    y_start = r
+                    break
+
+            placed_ribs.append(y_start)
+
+        design_layouts.append(np.array(placed_ribs))
+
+    all_rib_layouts.append(design_layouts)
 
 
 
