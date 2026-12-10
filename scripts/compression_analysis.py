@@ -109,5 +109,5 @@ for i in range(3): # For all three designs
     axes[i].axhline(1, color="red")
 
 fig.tight_layout()
-fig.savefig("scripts/margin_of_safety_plots/compression/mos_compression.svg", bbox_inches="tight")
+fig.savefig("scripts/margin_of_safety_plots/compression/mos_compression.eps", bbox_inches="tight")
 plt.show()
