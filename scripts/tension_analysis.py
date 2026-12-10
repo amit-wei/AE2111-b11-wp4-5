@@ -4,14 +4,20 @@ from wingbox_common import moment_diagram # Moment distribution
 from vn_diagram import rho0 # Density calculation
 import geometry as geo # General aircraft properties
 import numpy as np
+import matplotlib.pyplot as plt
+
+# Resolution
+N = 100
 
 # y-coordinates for margin of safety distribution
-y_arr = np.linspace(0, geo.b/2, 50)
+y_arr = np.linspace(0, geo.b/2, N)
+I_xx_arr = np.empty_like(y_arr)
+z_arr = np.empty_like(y_arr)
 
 def moment(case_id):
     case_arr = np.genfromtxt('scripts/loading_cases/loading_cases.txt', dtype=None, delimiter='\t', skip_header=1, encoding='utf-8')
 
-    _, velocity, loading, _, thrust_kn, n, h = case_arr[case_id]
+    _, velocity, loading, _, thrust_kn, n, h = case_arr[case_id - 1]
     
     # Translate case into something that the moment distribution function understands
     W = {
@@ -34,16 +40,45 @@ def moment(case_id):
     # Find moment distribution using translated load case
     return moment_diagram(V, loading, T, n, h, y_arr)
 
-# We only evaluate at the root (y = 0), because that is the position of maximum normal stress
 def applied_stress(case_id, DESIGN):
 
-    # Retrieve section properties
-    properties = section_properties(0, DESIGN)
-    print(y_arr)
+    # Find moment distribution
+    mom_arr = moment(case_id)
 
-    # From section properties, find extreme z values relative to centroid
-    z_top = properties['z_top']
-    z_bot = properties['z_bot']
+    # Retrieve section properties as an array
+    for i in range(N):
+        # For each point, find y-coordinate
+        y = y_arr[i]
+
+        # Find section properties
+        properties = section_properties(y, DESIGN)
+
+        # From section properties, find extreme z values relative to centroid
+        z_top = properties['z_top'] - properties['z_c']
+        z_bot = properties['z_bot'] - properties['z_c']
+
+        # Check if load case is positive or negative loading
+        if mom_arr[0] <= 0:
+            # Positive loading, bottom z-coordinate in tension
+            z = z_bot
+        else:
+            # Negative loading, top z-coordinate in tension 
+            z = z_top
+
+        # From section properties, find I_xx
+        I_xx = properties['ixx']
+
+        # Append to corresponding arrays
+        I_xx_arr[i] = I_xx
+        z_arr[i] = z
     
-    # Find moment
-    print(moment(case_id))
+    # Calculate shit
+    applied_stress = mom_arr * z_arr / I_xx_arr
+
+    return applied_stress
+
+plt.plot(y_arr, applied_stress(1, STRINGER))
+plt.plot(y_arr, applied_stress(5, STRINGER))
+
+plt.show()
+
