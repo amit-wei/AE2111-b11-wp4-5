@@ -98,13 +98,16 @@ for i in range(3): # For all three designs
     for case_id in range(1,10): 
         mos_arr[:,(case_id - 1)] = geo.sigma_ult/applied_stress(case_id, DESIGN)
 
-    # Plot the most critical stresses
-    axes[i].plot(y_arr, np.min(mos_arr, axis=1))
+    # Plot the most critical stresses. Last point is ignored because of janky shit
+    axes[i].plot(y_arr[:-1], np.min(mos_arr, axis=1)[:-1])
     axes[i].set_title(f"{DESIGN.name}")
     axes[i].set_xlabel("y-coordinate [m]")
     axes[i].set_ylabel("Margin of Safety [-]")
     axes[i].grid(True, linestyle="--", alpha=0.5)
+    
     axes[i].set_ylim(0, 5) # Clamps bounds for view window between 0 and 5 so extremities don't determine the scale
+    axes[i].axhline(1, color="red")
 
 fig.tight_layout()
+fig.savefig("scripts/margin_of_safety_plots/tension/mos_tension.svg", bbox_inches="tight")
 plt.show()
