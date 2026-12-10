@@ -81,4 +81,3 @@ plt.plot(y_arr, applied_stress(1, STRINGER))
 plt.plot(y_arr, applied_stress(5, STRINGER))
 
 plt.show()
-
