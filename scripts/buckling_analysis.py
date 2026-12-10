@@ -87,72 +87,39 @@ def sigma_cr_skin(a, b, t):
     return (np.pi ** 2 * k_c * geo.al_E) / (12 * (1 - geo.al_v ** 2)) * (t / b) ** 2
 
 
+def bay_max(f, y0, L):
+    """Max of f over [y0, y0 + L], including interpolated end points."""
+    inside = f[(geo.y_grid > y0) & (geo.y_grid < y0 + L)]
+    ends = np.interp([y0, y0 + L], geo.y_grid, f)
+    return max(ends.max(), inside.max(initial=-np.inf))
+
+def last_passing_L(y_start, passes, dL=0.005):
+    d = min(r for r in ribs if r > y_start + 1e-9) - y_start  # to next fixed rib
+    best = None
+    for L in np.append(np.arange(dL, d, dL), d):
+        if not passes(L):
+            break
+        best = L
+    if best is None:
+        raise ValueError(f"No feasible bay at y = {y_start:.2f} m")
+    return best
+
 def max_L_web_buckling(y_start):
-    V_dist = case_diagrams[0]
-    T_dist = case_diagrams[2]
-    V_max = abs(np.interp(y_start, geo.y_grid, V_dist))
-    T_max = abs(np.interp(y_start, geo.y_grid, T_dist))
-
-    for j in range(len(geo.y_grid)):
-        y = geo.y_grid[j]
-        if y <= y_start:
-            continue
-
-        # Stop if we reached or crossed a fixed rib
-        for r in ribs:
-            if y_start + 1e-9 < r <= y:
-                return r - y_start
-
-        L = y - y_start
-
-        if abs(V_dist[j]) > V_max:
-            V_max = abs(V_dist[j])
-        if abs(T_dist[j]) > T_max:
-            T_max = abs(T_dist[j])
-
-        for h, t in zip(spar_h, spar_t):
-            tau_applied = geo.sf * (k_v * V_max / web_area + T_max / (2 * A_box * t))
-            if tau_applied > 0 and tau_cr_web(L, h, t) / tau_applied <= target_mos:
-                return L
-
-    return ribs[-1] - y_start
-
+    def passes(L):
+        V = bay_max(np.abs(case_diagrams[0]), y_start, L)
+        T = bay_max(np.abs(case_diagrams[2]), y_start, L)
+        return all(
+            tau_cr_web(L, h, t) >= target_mos * geo.sf * (k_v*V/web_area + T/(2*A_box*t))
+            for h, t in zip(spar_h, spar_t))
+    return last_passing_L(y_start, passes)
 
 def max_L_skin_buckling(y_start):
-    M_dist = case_diagrams[1]
-
-    # Negative M puts the top skin in compression; positive M puts the bottom skin in compression
-    M_top_max = max(0.0, -float(np.interp(y_start, geo.y_grid, M_dist)))
-    M_bot_max = max(0.0,  float(np.interp(y_start, geo.y_grid, M_dist)))
-
-    for j in range(len(geo.y_grid)):
-        y = geo.y_grid[j]
-        if y <= y_start:
-            continue
-
-        # Stop if we reached or crossed a fixed rib
-        for r in ribs:
-            if y_start + 1e-9 < r <= y:
-                return r - y_start
-
-        L = y - y_start
-
-        if -M_dist[j] > M_top_max:
-            M_top_max = -M_dist[j]
-        if M_dist[j] > M_bot_max:
-            M_bot_max = M_dist[j]
-
-        # Check top skin compression
-        sigma_top = geo.sf * M_top_max * z_top / I_xx
-        if sigma_top > 0 and sigma_cr_skin(L, b_skin, t_top) / sigma_top <= target_mos:
-            return L
-
-        # Check bottom skin compression
-        sigma_bot = geo.sf * M_bot_max * z_bot / I_xx
-        if sigma_bot > 0 and sigma_cr_skin(L, b_skin, t_bot) / sigma_bot <= target_mos:
-            return L
-
-    return ribs[-1] - y_start
+    def passes(L):
+        return all(
+            sigma_cr_skin(L, b_skin, t) >= target_mos * geo.sf * z / I_xx
+                * max(0.0, bay_max(sign * case_diagrams[1], y_start, L))
+            for sign, z, t in ((-1, z_top, t_top), (1, z_bot, t_bot)))
+    return last_passing_L(y_start, passes)
 
 def max_L_column_buckling(y_start):
     M_y = float(np.interp(y_start, geo.y_grid, case_diagrams[1]))
