@@ -1,13 +1,17 @@
-from designs import STRINGER, THICK_SKIN, MULTI_SPAR # Wingbox designs
+from designs import OPTIONS # Wingbox designs
 from stiffness import section_properties # Most extreme z-coordinate, I_xx
 from wingbox_common import moment_diagram # Moment distribution
 from vn_diagram import rho0 # Density calculation
+from mos_plot import mos_plot # Plotting MoS diagram
 import geometry as geo # General aircraft properties
 import numpy as np
 import matplotlib.pyplot as plt
 
 # Resolution
 N = 100
+
+# Failure stress
+failure_stress = geo.sigma_yld / geo.sf
 
 # y-coordinates for margin of safety distribution
 y_arr = np.linspace(0, geo.b/2, N)
@@ -77,37 +81,19 @@ def applied_stress(case_id, DESIGN):
 
     return applied_stress
 
-'''
-We want to plot three graphs, one for each design. Each graph will have the distance along the chord on the x-axis, and the stress on the y-axis. 
-We want only the most critical (i.e. largest) stress to be displayed. This is done first creating a Margin of Safety (MoS) array, in which all of the applied
-stresses for every load case are compared. A new array is created when plotting the graph, where every entry will be the minimal across a row of the MoS array.
-This is done using a NumPy function, so it's probably pretty efficient. 
-'''
-
-# Prepare for plotting
-DESIGNS = (STRINGER, THICK_SKIN, MULTI_SPAR)
-fig, axes = plt.subplots(3, 1, sharex=True)
-
-for i in range(3): # For all three designs
-    DESIGN = DESIGNS[i] # Iterate across designs
+def applied_arr(N):
 
     # Initialize total array
-    mos_arr = np.empty((N,9))
+    applied_arr = np.empty((3,N,9))
 
-    # Fill MoS array
-    for case_id in range(1,10): 
-        mos_arr[:,(case_id - 1)] = geo.sigma_ult/applied_stress(case_id, DESIGN)
+    # Look at each design option
+    for i in range(3):
+        DESIGN = OPTIONS[i]
 
-    # Plot the most critical stresses. Last point is ignored because of janky shit
-    axes[i].plot(y_arr[:-1], np.min(mos_arr, axis=1)[:-1])
-    axes[i].set_title(f"{DESIGN.name}")
-    axes[i].set_xlabel("y-coordinate [m]")
-    axes[i].set_ylabel("Margin of Safety [-]")
-    axes[i].grid(True, linestyle="--", alpha=0.5)
-    
-    axes[i].set_ylim(0, 5) # Clamps bounds for view window between 0 and 5 so extremities don't determine the scale
-    axes[i].axhline(1, color="red")
+        # For each design, fill total array w/ each load case
+        for case_id in range(1,10): 
+            applied_arr[i,:,(case_id - 1)] = applied_stress(case_id, DESIGN)
 
-fig.tight_layout()
-fig.savefig("scripts/margin_of_safety_plots/tension/mos_tension.eps", format='eps', dpi=1000)
-plt.show()
+    return applied_arr
+
+mos_plot(N, applied_arr(N), failure_stress, "scripts/margin_of_safety_plots/tension/mos_tension.eps")
