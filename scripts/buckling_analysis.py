@@ -9,34 +9,8 @@ import matplotlib.pyplot as plt
 
 mm = 1e-3
 
-# The 3 WP4.3 design options with hardcoded skin thicknesses [m]
-# Tuple order matches step_start = (0.0, 4.25, 7.0, 9.5) m
-design_options = (
-    replace(
-        designs.STRINGER,
-        t_front=(2.7 * mm, 2.7 * mm, 2.7 * mm, 2.7 * mm),
-        t_mid=(0, 0, 0, 0),
-        t_rear=(2.4 * mm, 2.4 * mm, 2.4 * mm, 2.4 * mm),
-        t_top=(2.5 * mm, 1.7 * mm, 1.6 * mm, 1.6 * mm),   # keep your tuned values
-        t_bot=(2.2 * mm, 1.6 * mm, 1.6 * mm, 1.6 * mm),
-    ),
-    replace(
-        designs.THICK_SKIN,
-        t_front=(2.7 * mm, 2.7 * mm, 2.7 * mm, 2.7 * mm),
-        t_mid=(0, 0, 0, 0),
-        t_rear=(2.4 * mm, 2.4 * mm, 2.4 * mm, 2.4 * mm),
-        t_top=(6.3 * mm, 4.1 * mm, 1.6 * mm, 1.6 * mm),   # keep your tuned values
-        t_bot=(5.5 * mm, 3.4 * mm, 1.6 * mm, 1.6 * mm),
-    ),
-    replace(
-        designs.MULTI_SPAR,
-        t_front=(2.2 * mm, 2.2 * mm, 2.2 * mm, 2.2 * mm),
-        t_mid=(1.8 * mm, 0, 0, 0),
-        t_rear=(2.0 * mm, 2.0 * mm, 2.0 * mm, 2.0 * mm),
-        t_top=(4.0 * mm, 2.6 * mm, 1.6 * mm, 1.6 * mm),   # keep your tuned values
-        t_bot=(3.6 * mm, 2.3 * mm, 1.6 * mm, 1.6 * mm),
-    ),
-)
+
+design_options = designs.OPTIONS
 
 # Mandatory structural rib stations [m] common to all designs
 y_fixed_base = np.array([
@@ -205,7 +179,7 @@ def upgrade_design(design, step, reason, factor=1.10):
 
 #Variables used by buckling functions
 k_v = 1.25         # peak-to-average web shear factor (tau_max = k_v * tau_ave)
-target_mos = 1.00  # target Margin of Safety (1.0 or 1.05)
+target_mos = 1.05  # target Margin of Safety (1.0 or 1.05)
 K_col = 1.0        # Euler column end-fixity (1.0 = pinned at ribs)
 
 # Stores final rib positions for each design and each load case:
@@ -296,7 +270,6 @@ for i in range(len(design_options)):
     all_rib_layouts.append(design_layouts)
     final_designs.append(design)
 
-
 for i in range(len(design_options)):
     d = final_designs[i]
     print(f"\n=== {d.name} ===")
@@ -311,95 +284,133 @@ for i in range(len(design_options)):
         ribs_str = ", ".join(f"{y:.2f} ({reason})" for y, reason in layout)
         print(f"  Case {case_idx + 1}: {len(layout)} ribs | {ribs_str}")
 
-
 def bay_index_for_y(y_val, rib_positions):
     """Return bay index k such that rib_positions[k] <= y_val < rib_positions[k+1]."""
     idx = np.searchsorted(rib_positions, y_val, side="right") - 1
     return int(np.clip(idx, 0, len(rib_positions) - 2))
 
-for i, design in enumerate(final_designs):
-    # Pick the governing load case (highest peak |M| across span)
-    peak_M_per_case = [np.max(np.abs(all_diagrams[i][c, 1, :])) for c in range(9)]
-    crit_case = int(np.argmax(peak_M_per_case))
-    case_diagrams = all_diagrams[i][crit_case]
 
-    # Extract numeric rib y-positions from (y, reason) tuples
-    ribs_layout = np.array([y for y, _ in all_rib_layouts[i][crit_case]])
+def plot_buckling_mos(final_designs, all_diagrams, all_rib_layouts, file_output_string="buckling_mos.eps"):
+    y_arr = geo.y_grid
+    N = len(y_arr)
 
-    mos_web = np.zeros_like(geo.y_grid, dtype=float)
-    mos_skin = np.zeros_like(geo.y_grid, dtype=float)
-    mos_col = np.zeros_like(geo.y_grid, dtype=float)
+    fig, axes = plt.subplots(3, 1, sharex=True, figsize=(7, 8))
 
-    for idx_y, y_val in enumerate(geo.y_grid):
-        b_idx = bay_index_for_y(y_val, ribs_layout)
-        y0, y1 = ribs_layout[b_idx], ribs_layout[b_idx + 1]
-        L_bay = max(y1 - y0, 1e-6)
+    for i, design in enumerate(final_designs):
+        mos_web = np.full((N, 9), np.inf)
+        mos_skin = np.full((N, 9), np.inf)
+        mos_col = np.full((N, 9), np.inf)
 
-        step = stiffness.which_step(y_val, design)
-        props = stiffness.section_properties(y_val, design)
+        for c in range(9):
+            case_diagrams = all_diagrams[i][c]
+            ribs_layout = np.array([y for y, _ in all_rib_layouts[i][c]])
 
-        spar_h = props["spar_h"]
-        spar_t = props["spar_t"]
-        A_box = props["box_area"]
-        web_area = sum(h * t for h, t in zip(spar_h, spar_t))
+            for idx_y, y_val in enumerate(y_arr):
+                b_idx = bay_index_for_y(y_val, ribs_layout)
+                y0, y1 = ribs_layout[b_idx], ribs_layout[b_idx + 1]
+                L_bay = max(y1 - y0, 1e-6)
 
-        t_top = design.t_top[step]
-        t_bot = design.t_bot[step]
-        n_str = design.n_stringers[step]
-        b_skin = (design.x_rear - design.x_front) * geo.chord(y_val) / n_str
+                step = stiffness.which_step(y_val, design)
+                props = stiffness.section_properties(y_val, design)
 
-        I_xx = props["ixx"]
-        z_top = props["z_top"] - props["z_c"]
-        z_bot = props["z_c"] - props["z_bot"]
-        A_str = design.a_stringer[step]
-        t_str = np.sqrt(A_str / (2 * 10))
-        b_str = 10 * t_str
-        I_str = (5 / 24) * (b_str ** 3) * t_str
+                spar_h = props["spar_h"]
+                spar_t = props["spar_t"]
+                A_box = props["box_area"]
+                web_area = sum(h * t for h, t in zip(spar_h, spar_t))
 
-        V_y = abs(float(case_diagrams[0, idx_y]))
-        M_y = float(case_diagrams[1, idx_y])
-        T_y = abs(float(case_diagrams[2, idx_y]))
+                t_top = design.t_top[step]
+                t_bot = design.t_bot[step]
+                n_str = design.n_stringers[step]
+                b_skin = (design.x_rear - design.x_front) * geo.chord(y_val) / n_str
 
-        # 1. Spar web shear buckling MoS (minimum across spars)
-        web_mos_list = []
-        for h, t in zip(spar_h, spar_t):
-            tau_cr = tau_cr_web(L_bay, h, t)
-            tau_app = geo.sf * (k_v * V_y / web_area + T_y / (2 * A_box * t))
-            web_mos_list.append(tau_cr / tau_app if tau_app > 0 else np.inf)
-        mos_web[idx_y] = min(web_mos_list)
+                I_xx = props["ixx"]
+                z_top = props["z_top"] - props["z_c"]
+                z_bot = props["z_c"] - props["z_bot"]
+                A_str = design.a_stringer[step]
+                t_str = np.sqrt(A_str / (2 * 10))
+                b_str = 10 * t_str
+                I_str = (5 / 24) * (b_str ** 3) * t_str
 
-        # 2. Skin buckling MoS (whichever skin is in compression)
-        if M_y < 0:
-            sig_cr = sigma_cr_skin(L_bay, b_skin, t_top)
-            sig_app = geo.sf * abs(M_y) * z_top / I_xx
-        elif M_y > 0:
-            sig_cr = sigma_cr_skin(L_bay, b_skin, t_bot)
-            sig_app = geo.sf * abs(M_y) * z_bot / I_xx
-        else:
-            sig_cr, sig_app = np.inf, 0.0
-        mos_skin[idx_y] = sig_cr / sig_app if sig_app > 0 else np.inf
+                V_y = abs(float(case_diagrams[0, idx_y]))
+                M_y = float(case_diagrams[1, idx_y])
+                T_y = abs(float(case_diagrams[2, idx_y]))
 
-        # 3. Stringer column buckling MoS
-        if M_y != 0:
-            z_comp = z_top if M_y < 0 else z_bot
-            sig_col_app = geo.sf * abs(M_y) * z_comp / I_xx
-            sig_col_cr = (K_col * (np.pi ** 2) * geo.al_E * I_str) / ((L_bay ** 2) * A_str)
-            mos_col[idx_y] = sig_col_cr / sig_col_app if sig_col_app > 0 else np.inf
-        else:
-            mos_col[idx_y] = np.inf
+                # 1. Spar web shear buckling MoS (minimum across spars)
+                web_mos_list = []
+                for h, t in zip(spar_h, spar_t):
+                    tau_cr = tau_cr_web(L_bay, h, t)
+                    tau_app = geo.sf * (k_v * V_y / web_area + T_y / (2 * A_box * t))
+                    web_mos_list.append(tau_cr / tau_app if tau_app > 0 else np.inf)
+                mos_web[idx_y, c] = min(web_mos_list)
 
-    fig, ax = plt.subplots(figsize=(8.5, 4.5))
-    ax.plot(geo.y_grid, np.clip(mos_web, 0, 10), label="Spar web shear buckling")
-    ax.plot(geo.y_grid, np.clip(mos_skin, 0, 10), label="Skin buckling")
-    ax.plot(geo.y_grid, np.clip(mos_col, 0, 10), label="Stringer column buckling")
-    ax.axhline(1.0, linestyle="--", color="k", linewidth=1.0, label="MoS = 1.0")
+                # 2. Skin buckling MoS (whichever skin is in compression)
+                if M_y < 0:
+                    sig_cr = sigma_cr_skin(L_bay, b_skin, t_top)
+                    sig_app = geo.sf * abs(M_y) * z_top / I_xx
+                elif M_y > 0:
+                    sig_cr = sigma_cr_skin(L_bay, b_skin, t_bot)
+                    sig_app = geo.sf * abs(M_y) * z_bot / I_xx
+                else:
+                    sig_cr, sig_app = np.inf, 0.0
+                mos_skin[idx_y, c] = sig_cr / sig_app if sig_app > 0 else np.inf
 
-    ax.set_title(f"Spanwise Buckling MoS — {design.name} (Case {crit_case + 1}, {len(ribs_layout)} ribs)")
-    ax.set_xlabel("Spanwise coordinate y [m]")
-    ax.set_ylabel("Margin of Safety [-]")
-    ax.set_ylim(0, 10)
-    ax.grid(True, alpha=0.3)
-    ax.legend(bbox_to_anchor=(1.02, 1), loc="upper left", borderaxespad=0.0)
-    plt.tight_layout(rect=[0, 0, 0.82, 1])
-    plt.savefig(f"mos_design_{i + 1}.png", dpi=200, bbox_inches="tight")
+                # 3. Stringer column buckling MoS
+                if M_y != 0:
+                    z_comp = z_top if M_y < 0 else z_bot
+                    sig_col_app = geo.sf * abs(M_y) * z_comp / I_xx
+                    sig_col_cr = (K_col * (np.pi ** 2) * geo.al_E * I_str) / ((L_bay ** 2) * A_str)
+                    mos_col[idx_y, c] = sig_col_cr / sig_col_app if sig_col_app > 0 else np.inf
+
+        # Envelope (minimum MoS across all 9 load cases), ignoring the last tip point
+        min_web = np.min(mos_web, axis=1)[:-1]
+        min_skin = np.min(mos_skin, axis=1)[:-1]
+        min_col = np.min(mos_col, axis=1)[:-1]
+
+        axes[i].plot(y_arr[:-1], min_web, label="Spar web shear buckling")
+        axes[i].plot(y_arr[:-1], min_skin, label="Skin buckling")
+        axes[i].plot(y_arr[:-1], min_col, label="Stringer column buckling")
+        axes[i].set_title(f"{design.name}")
+        axes[i].set_xlabel("y-coordinate [m]")
+        axes[i].set_ylabel("Margin of Safety [-]")
+        axes[i].grid(True, linestyle="--", alpha=0.5)
+        axes[i].set_ylim(0, 4)
+        axes[i].axhline(1, color="red", label="MoS = 1")
+
+        # Print lowest MoS and location for each buckling mode
+        for mode_name, arr in (("web", min_web), ("skin", min_skin), ("column", min_col)):
+            min_id = int(np.argmin(arr))
+            print(f"For {design.name} ({mode_name}), the lowest MoS is {arr[min_id]:.3f} at y = {y_arr[min_id]:.2f} m")
+
+    axes[0].legend(loc="upper left")
+    fig.tight_layout()
+    fig.savefig(file_output_string, format="eps", dpi=1000)
     plt.show()
+
+
+plot_buckling_mos(final_designs, all_diagrams, all_rib_layouts, "buckling_mos.eps")
+
+
+''' function to print the final designs in a format that can be copy-pasted into designs.py 
+var_names = ("STRINGER", "THICK_SKIN", "MULTI_SPAR")
+
+for var_name, d in zip(var_names, final_designs):
+    print(f"{var_name} = WingBoxDesign(")
+    print(f'    name="{d.name}",')
+    print(f"    philosophy={d.philosophy!r},")
+    print("    step_start=STEPS,")
+    for field in ("t_front", "t_mid", "t_rear", "t_top", "t_bot"):
+        vals = ", ".join(
+            f"{np.ceil(round(x * 1e3, 6) * 100) / 100:.2f} * mm" if x > 0 else "0"
+            for x in getattr(d, field)
+        )
+        print(f"    {field}=({vals}),")
+    print(f"    n_stringers={tuple(d.n_stringers)},")
+    a_vals = ", ".join(
+        f"{np.ceil(round(x * 1e6, 6) * 10) / 10:.1f} * mm2"
+        for x in d.a_stringer
+    )
+    print(f"    a_stringer=({a_vals}),")
+    if any(x > 0 for x in d.t_mid):
+        print(f"    x_mid={d.x_mid},")
+    print(")\n")
+    '''
